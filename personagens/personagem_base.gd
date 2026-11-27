@@ -336,7 +336,6 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			if _clique_sobre_hud(event.position):
-				get_viewport().set_input_as_handled()
 				return
 			_processar_clique_esquerdo()
 			get_viewport().set_input_as_handled()
