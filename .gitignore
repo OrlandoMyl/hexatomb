@@ -1,0 +1,11 @@
+.godot/
+Library/
+Temp/
+Logs/
+UserSettings/
+obj/
+bin/
+Assets/
+Packages/
+ProjectSettings/
+*.tmp

@@ -1,0 +1,606 @@
+[gd_scene format=3 uid="uid://x8bxrv8vsjde"]
+
+[ext_resource type="Script" uid="uid://dte3i7mwoiykk" path="res://interface/hud_root.gd" id="1_6nx7e"]
+[ext_resource type="Texture2D" uid="uid://b62mqhs08saw0" path="res://personagens/cadett/avatar.png" id="2_2br3r"]
+[ext_resource type="Texture2D" uid="uid://c3ndlkqticp42" path="res://interface/assets/posture_chase.png" id="2_vjuek"]
+[ext_resource type="FontFile" uid="uid://d1l80c8ltqmwa" path="res://Fonts/born2bsporty-fs.otf" id="3_2br3r"]
+[ext_resource type="Texture2D" uid="uid://d1f002jutnpcc" path="res://interface/assets/posture_defend.png" id="3_vjuek"]
+[ext_resource type="Texture2D" uid="uid://cew2h6672piiq" path="res://interface/assets/posture_distance.png" id="4_dtv5b"]
+[ext_resource type="Texture2D" uid="uid://dpwbrjwdvsfxp" path="res://interface/assets/panel_char_bar_bg.png" id="5_tmt3h"]
+[ext_resource type="Texture2D" uid="uid://bnqfxmc1vdffc" path="res://interface/assets/btn_toggle_char_normal.png" id="6_ymwop"]
+[ext_resource type="Texture2D" uid="uid://d4a1lbuoo2jr" path="res://interface/assets/btn_toggle_char_pressed.png" id="7_2stet"]
+[ext_resource type="Texture2D" uid="uid://dgg4ff2mq8cl3" path="res://interface/assets/hp_bar_bg.png" id="8_avurg"]
+[ext_resource type="Texture2D" uid="uid://rbs0ttv8jv0e" path="res://interface/assets/hp_bar_fill.png" id="10_2stet"]
+[ext_resource type="Texture2D" uid="uid://bdrthg2ck0a34" path="res://interface/assets/mana_bar_bg.png" id="11_bfxns"]
+[ext_resource type="Texture2D" uid="uid://bj5ocqdn1lckh" path="res://interface/assets/mana_bar_fill.png" id="12_ylgo1"]
+[ext_resource type="Texture2D" uid="uid://o3atljgagrss" path="res://interface/assets/xp_bar_bg.png" id="13_kx4av"]
+[ext_resource type="Texture2D" uid="uid://j0f83dv1paaa" path="res://interface/assets/xp_bar_fill.png" id="14_5f1h0"]
+
+[sub_resource type="Theme" id="Theme_2stet"]
+default_font = ExtResource("3_2br3r")
+
+[node name="HudRoot" type="CanvasLayer" unique_id=187549420]
+script = ExtResource("1_6nx7e")
+icone_postura_perseguir = ExtResource("2_vjuek")
+icone_postura_posicao = ExtResource("3_vjuek")
+icone_postura_distancia = ExtResource("4_dtv5b")
+
+[node name="CharacterMenu" type="Control" parent="." unique_id=1854355881]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 232.0
+offset_bottom = 350.0
+
+[node name="CharacterBar" type="NinePatchRect" parent="CharacterMenu" unique_id=1928093056]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 84)
+layout_mode = 0
+offset_right = 200.0
+offset_bottom = 84.0
+mouse_filter = 1
+texture = ExtResource("5_tmt3h")
+region_rect = Rect2(0, 0, 192, 64)
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 2
+
+[node name="ConteudoBar" type="Control" parent="CharacterMenu/CharacterBar" unique_id=664159600]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="AvatarIcon" type="TextureRect" parent="CharacterMenu/CharacterBar/ConteudoBar" unique_id=1397219787]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 8.0
+offset_top = -32.0
+offset_right = 72.0
+offset_bottom = 32.0
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_2br3r")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="BtnToggleCharacter" type="TextureButton" parent="CharacterMenu/CharacterBar/ConteudoBar" unique_id=1888313714]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 169.0
+offset_top = 59.0
+offset_right = 185.0
+offset_bottom = 75.0
+mouse_filter = 1
+texture_normal = ExtResource("6_ymwop")
+texture_pressed = ExtResource("7_2stet")
+
+[node name="HpMpXp" type="Label" parent="CharacterMenu/CharacterBar/ConteudoBar" unique_id=1591117682]
+layout_mode = 1
+offset_left = 74.0
+offset_top = 20.0
+offset_right = 88.0
+offset_bottom = 59.0
+theme_override_constants/line_spacing = -9
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("3_2br3r")
+theme_override_font_sizes/font_size = 12
+text = "HP:
+MP:
+XP:"
+horizontal_alignment = 3
+vertical_alignment = 3
+visible_characters_behavior = 1
+
+[node name="StatusTray" type="FlowContainer" parent="CharacterMenu/CharacterBar/ConteudoBar" unique_id=35773072]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 74.0
+offset_top = 59.0
+offset_right = 167.0
+offset_bottom = 74.0
+mouse_filter = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CharacterMenu/CharacterBar/ConteudoBar" unique_id=925415440]
+layout_mode = 0
+offset_left = 93.0
+offset_top = 24.0
+offset_right = 185.0
+offset_bottom = 58.0
+mouse_filter = 2
+theme_override_constants/separation = 3
+alignment = 1
+
+[node name="HealthBar" type="TextureProgressBar" parent="CharacterMenu/CharacterBar/ConteudoBar/VBoxContainer" unique_id=2091097814]
+unique_name_in_owner = true
+modulate = Color(1, 0, 0, 1)
+custom_minimum_size = Vector2(24, 9)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+nine_patch_stretch = true
+texture_under = ExtResource("8_avurg")
+texture_progress = ExtResource("10_2stet")
+
+[node name="ManaBar" type="TextureProgressBar" parent="CharacterMenu/CharacterBar/ConteudoBar/VBoxContainer" unique_id=1360647050]
+unique_name_in_owner = true
+modulate = Color(0, 0.0666666, 1, 1)
+custom_minimum_size = Vector2(24, 9)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+nine_patch_stretch = true
+texture_under = ExtResource("11_bfxns")
+texture_progress = ExtResource("12_ylgo1")
+
+[node name="ExperienceBar" type="TextureProgressBar" parent="CharacterMenu/CharacterBar/ConteudoBar/VBoxContainer" unique_id=678439372]
+unique_name_in_owner = true
+modulate = Color(0.99, 0.957, 0, 1)
+custom_minimum_size = Vector2(24, 9)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+nine_patch_stretch = true
+texture_under = ExtResource("13_kx4av")
+texture_progress = ExtResource("14_5f1h0")
+
+[node name="CharacterLevel" type="Label" parent="CharacterMenu/CharacterBar/ConteudoBar" unique_id=980263507]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 74.0
+offset_top = 6.0
+offset_right = 191.0
+offset_bottom = 21.0
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("3_2br3r")
+theme_override_font_sizes/font_size = 12
+text = "CADETT | Lv.1 Space Cadet"
+vertical_alignment = 1
+
+[node name="CharacterPopup" type="PanelContainer" parent="CharacterMenu" unique_id=1077249436]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(200, 220)
+layout_mode = 0
+offset_top = 88.0
+offset_right = 200.0
+offset_bottom = 308.0
+mouse_filter = 1
+
+[node name="NinePatchRect" type="NinePatchRect" parent="CharacterMenu/CharacterPopup" unique_id=986546613]
+layout_mode = 2
+texture = ExtResource("5_tmt3h")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CharacterMenu/CharacterPopup/NinePatchRect" unique_id=1541982227]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="AreaConteudo" type="Control" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer" unique_id=118946405]
+clip_contents = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme = SubResource("Theme_2stet")
+
+[node name="ScrollContainer" type="ScrollContainer" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo" unique_id=1712944651]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+follow_focus = true
+
+[node name="CharacterMenuTab" type="VBoxContainer" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer" unique_id=222108762]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 2
+mouse_filter = 2
+
+[node name="LblCharIdentidade" type="RichTextLabel" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/CharacterMenuTab" unique_id=420213474]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/line_separation = -5
+theme_override_constants/paragraph_separation = 0
+theme_override_constants/outline_size = 3
+bbcode_enabled = true
+text = "[b]Cadett[/b] | SpaceCadet | [color=#ffd84d]Lv.1[/color]
+XP: 0/100
+[color=#ff6b6b]HP: 100/100[/color] | [color=#6bb8ff]Mana: 100/100[/color]
+Ouro: 0g | Conquistas: 0 (Iniciante)"
+fit_content = true
+
+[node name="HSeparator" type="HSeparator" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/CharacterMenuTab" unique_id=1853885181]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="LblCharAtributos" type="Label" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/CharacterMenuTab" unique_id=54235535]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 3
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+autowrap_mode = 3
+
+[node name="HSeparator2" type="HSeparator" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/CharacterMenuTab" unique_id=1096873109]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="LblCharCondicoes" type="RichTextLabel" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/CharacterMenuTab" unique_id=23221959]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/line_separation = -5
+theme_override_constants/paragraph_separation = 0
+theme_override_constants/outline_size = 3
+bbcode_enabled = true
+fit_content = true
+
+[node name="LblCharTaxas" type="RichTextLabel" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/CharacterMenuTab" unique_id=1146903849]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/line_separation = -5
+theme_override_constants/paragraph_separation = 0
+theme_override_constants/outline_size = 3
+bbcode_enabled = true
+fit_content = true
+
+[node name="QuestlogMenu" type="VBoxContainer" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer" unique_id=323994182]
+unique_name_in_owner = true
+propagate_maximum_size = false
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 2
+mouse_filter = 2
+theme = SubResource("Theme_2stet")
+
+[node name="LblQuestlogPlaceholder" type="Label" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/QuestlogMenu" unique_id=205717495]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SocialMenu" type="VBoxContainer" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer" unique_id=849183596]
+unique_name_in_owner = true
+propagate_maximum_size = false
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 2
+focus_mode = 3
+mouse_filter = 2
+
+[node name="LblSocialPlaceholder" type="Label" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/SocialMenu" unique_id=1336882989]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="CharacterMenu/CharacterPopup/NinePatchRect" unique_id=516081644]
+layout_mode = 0
+offset_left = -2.0
+offset_top = 223.0
+offset_right = 201.0
+offset_bottom = 254.0
+
+[node name="BtnAbaCharacter" type="Button" parent="CharacterMenu/CharacterPopup/NinePatchRect/HBoxContainer" unique_id=1788798498]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+text = "Char"
+
+[node name="BtnAbaQuestlog" type="Button" parent="CharacterMenu/CharacterPopup/NinePatchRect/HBoxContainer" unique_id=588604765]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+text = "Quests"
+
+[node name="BtnAbaSocial" type="Button" parent="CharacterMenu/CharacterPopup/NinePatchRect/HBoxContainer" unique_id=142674737]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+text = "Social"
+
+[node name="FilaAcoesMenu" type="Control" parent="." unique_id=520945426]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_top = -20.0
+offset_right = 40.0
+offset_bottom = 20.0
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ListaIconesFila" type="HBoxContainer" parent="FilaAcoesMenu" unique_id=430258455]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+
+[node name="BtnCancelarAcao" type="Button" parent="FilaAcoesMenu" unique_id=186489615]
+unique_name_in_owner = true
+modulate = Color(1, 0, 0, 1)
+self_modulate = Color(1, 0, 0, 1)
+layout_mode = 0
+offset_left = 35.0
+offset_top = 57.0
+offset_right = 43.0
+offset_bottom = 65.0
+
+[node name="FiltroTodos" type="Button" parent="FilaAcoesMenu" unique_id=172646943]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 5.0
+offset_top = 57.0
+offset_right = 13.0
+offset_bottom = 65.0
+
+[node name="FiltroLoot" type="Button" parent="FilaAcoesMenu" unique_id=880363062]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 24.0
+offset_top = 57.0
+offset_right = 32.0
+offset_bottom = 65.0
+
+[node name="FiltroCombate" type="Button" parent="FilaAcoesMenu" unique_id=1303798092]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 15.0
+offset_top = 57.0
+offset_right = 23.0
+offset_bottom = 65.0
+
+[node name="LogHistorico" type="RichTextLabel" parent="FilaAcoesMenu" unique_id=925700057]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 1.0
+offset_top = 12.0
+offset_right = 41.0
+offset_bottom = 52.0
+mouse_filter = 2
+
+[node name="MapMenu" type="Control" parent="." unique_id=501339177]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -40.0
+offset_bottom = 40.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="BtnToggleMap" type="Button" parent="MapMenu" unique_id=1023525624]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -10.0
+offset_top = 23.0
+offset_right = -2.0
+offset_bottom = 31.0
+
+[node name="BtnFullMap" type="Button" parent="MapMenu" unique_id=741235265]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -10.0
+offset_top = 32.0
+offset_right = -2.0
+offset_bottom = 40.0
+
+[node name="PainelMapExpansivel" type="PanelContainer" parent="MapMenu" unique_id=219999902]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -1.0
+offset_top = 1.0
+offset_right = 39.0
+offset_bottom = 41.0
+mouse_filter = 2
+
+[node name="BattleMenu" type="Control" parent="." unique_id=31107602]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -40.0
+offset_top = -20.0
+offset_bottom = 20.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BtnToggleBattle" type="Button" parent="BattleMenu" unique_id=790984391]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -15.0
+offset_top = 1.0
+offset_right = -2.0
+offset_bottom = 16.0
+
+[node name="ListaCriaturasBattle" type="VBoxContainer" parent="BattleMenu" unique_id=793807328]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 6.0
+offset_top = 2.0
+offset_right = 35.0
+offset_bottom = 37.0
+mouse_filter = 2
+
+[node name="PainelBattleExpandido" type="PanelContainer" parent="BattleMenu" unique_id=821691291]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 63.0
+offset_bottom = 40.0
+mouse_filter = 2
+
+[node name="ActionMenu" type="Control" parent="." unique_id=354412107]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -40.0
+offset_top = -40.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="BtnAtaqueRapido" type="Button" parent="ActionMenu" unique_id=227128930]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 20.0
+offset_top = -2.0
+offset_right = 31.0
+offset_bottom = 9.0
+
+[node name="BtnCuraEmergencia" type="Button" parent="ActionMenu" unique_id=927320678]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 9.0
+offset_top = 9.0
+offset_right = 17.0
+offset_bottom = 17.0
+
+[node name="BtnSpellFavorita" type="Button" parent="ActionMenu" unique_id=121392373]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -2.0
+offset_top = 19.0
+offset_right = 11.0
+offset_bottom = 32.0
+
+[node name="BtnAutoAttackMaisProximo" type="Button" parent="ActionMenu" unique_id=1513744240]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 18.0
+offset_top = 18.0
+offset_right = 31.0
+offset_bottom = 31.0
+
+[node name="BtnAbrirSkills" type="Button" parent="ActionMenu" unique_id=1278012861]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -14.0
+offset_top = 24.0
+offset_right = -6.0
+offset_bottom = 32.0
+
+[node name="InventoryMenu" type="Control" parent="." unique_id=2022956744]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -20.0
+offset_top = -40.0
+offset_right = 20.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="DisplayHealth" type="Control" parent="InventoryMenu" unique_id=307260730]
+unique_name_in_owner = true
+modulate = Color(1, 0, 0, 1)
+self_modulate = Color(1, 0.04000002, 0.04000002, 1)
+anchors_preset = 0
+offset_left = -160.0
+offset_right = -120.0
+offset_bottom = 40.0
+mouse_filter = 2
+
+[node name="DisplayMana" type="Control" parent="InventoryMenu" unique_id=162741619]
+unique_name_in_owner = true
+anchors_preset = 0
+offset_left = 150.0
+offset_top = -11.0
+offset_right = 208.0
+offset_bottom = 32.0
+mouse_filter = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="InventoryMenu" unique_id=1005653651]
+layout_mode = 0
+offset_left = -69.0
+offset_top = 1.0
+offset_right = 113.0
+offset_bottom = 105.0
+mouse_filter = 2
+
+[node name="BtnToggleInventory" type="Button" parent="InventoryMenu" unique_id=1893800872]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 30.0
+offset_top = -9.0
+offset_right = 40.0
+offset_bottom = -1.0
+
+[node name="BtnAbaInventory" type="Button" parent="InventoryMenu" unique_id=1588559386]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 2.0
+offset_top = -9.0
+offset_right = 19.0
+offset_bottom = -1.0
+
+[node name="BtnAbaSkills" type="Button" parent="InventoryMenu" unique_id=79265544]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 20.0
+offset_top = -9.0
+offset_right = 30.0
+offset_bottom = -1.0
+
+[node name="PainelInventoryExpandido" type="PanelContainer" parent="InventoryMenu" unique_id=1209269565]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2

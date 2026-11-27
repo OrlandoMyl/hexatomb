@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://d20j7gcir7y2f"]
+
+[ext_resource type="Script" uid="uid://ewlde8xvotgj" path="res://personagens/personagem_base.gd" id="1_fahbu"]
+[ext_resource type="Texture2D" uid="uid://di84efn4ml25m" path="res://personagens/Weapons/weapons_axe.png" id="2_1rge6"]
+[ext_resource type="Texture2D" uid="uid://b5ym5pn00w5u0" path="res://personagens/cadett/malecadett.png" id="3_ye1a7"]
+
+[node name="PersonagemBase" type="CharacterBody2D" unique_id=1830535615]
+input_pickable = true
+script = ExtResource("1_fahbu")
+
+[node name="Colisao" type="CollisionShape2D" parent="." unique_id=1176568059]
+
+[node name="Animador" type="AnimationPlayer" parent="." unique_id=852421988]
+
+[node name="Weapon" type="Sprite2D" parent="." unique_id=59820693]
+texture = ExtResource("2_1rge6")
+
+[node name="Textura" type="Sprite2D" parent="." unique_id=380071793]
+texture = ExtResource("3_ye1a7")

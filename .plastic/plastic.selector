@@ -1,0 +1,4 @@
+repository "Hexatomb/Hexatomb@4673038473333@cloud"
+  path "/"
+    br "/main"
+    co "/main"
