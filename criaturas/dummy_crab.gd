@@ -61,6 +61,13 @@ var _contador_ataques: int = 0
 var _proximo_ataque_especial: int = 4
 var _timer_dot_queimadura: float = 0.0
 var _tempo_queimadura_restante: float = 0.0
+var _olhando_costas: bool = false
+var _modulate_sprite_base: Color = Color.WHITE
+var _escala_sprite_base: Vector2 = Vector2.ONE
+var _posicao_sprite_base: Vector2 = Vector2.ZERO
+var _flip_h_sprite_base: bool = false
+var _tween_tremer_sprite: Tween = null
+var _tween_escala_dano: Tween = null
 
 # Multiplicadores de Fúria / Desespero
 var _mult_velocidade: float = 1.0
@@ -90,6 +97,12 @@ func _ready() -> void:
 
 	if _sprite:
 		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_modulate_sprite_base = _sprite.modulate
+		_escala_sprite_base = _sprite.scale
+		_posicao_sprite_base = _sprite.position
+		_flip_h_sprite_base = _sprite.flip_h
+	if fonte_pixel == null and ResourceLoader.exists("res://Fonts/born2bsporty-fs.otf"):
+		fonte_pixel = load("res://Fonts/born2bsporty-fs.otf") as Font
 
 	_proximo_ataque_especial = randi_range(4, 5)
 	_criar_interface_vida()
@@ -113,8 +126,7 @@ func _physics_process(delta: float) -> void:
 		Estado.FUGINDO:
 			_processar_fuga(delta)
 
-	if velocity.x != 0.0 and _sprite:
-		_sprite.flip_h = (velocity.x < 0.0)
+	_atualizar_direcao_visual(velocity)
 
 
 func _processar_queimadura_no_alvo(delta: float) -> void:
@@ -137,9 +149,17 @@ func _iniciar_ciclo_idle() -> void:
 	_timer_idle = randf_range(3.0, 4.0)
 	velocity = Vector2.ZERO
 func _congelar_em_frame_morto() -> void:
-	if _animador and _animador.is_playing():
-		_animador.stop()
-	if _sprite:
+	if is_instance_valid(_animador):
+		_animador.stop(true)
+	if is_instance_valid(_sprite):
+		if is_instance_valid(_tween_tremer_sprite) and _tween_tremer_sprite.is_running():
+			_tween_tremer_sprite.kill()
+		if is_instance_valid(_tween_escala_dano) and _tween_escala_dano.is_running():
+			_tween_escala_dano.kill()
+		_sprite.modulate = _modulate_sprite_base
+		_sprite.scale = _escala_sprite_base
+		_sprite.position = _posicao_sprite_base
+		_sprite.rotation = 0.0
 		_sprite.frame = clampi(frame_morto_estatico, 0, maxi(0, (_sprite.hframes * _sprite.vframes) - 1))
 	
 	
@@ -156,6 +176,7 @@ func _processar_idle(delta: float) -> void:
 			_tocar_animacao("parado")
 		else:
 			var dir: Vector2 = global_position.direction_to(_destino_idle)
+			_atualizar_direcao_visual(dir)
 			velocity = dir * (velocidade_base * multiplicador_vel_idle)
 			move_and_slide()
 			_tocar_animacao("andando")
@@ -182,8 +203,7 @@ func _processar_perseguicao(delta: float) -> void:
 		velocity = Vector2.ZERO
 		move_and_slide()
 
-		if _sprite:
-			_sprite.flip_h = (_alvo.global_position.x < global_position.x)
+		_atualizar_direcao_visual(_alvo.global_position - global_position)
 
 		_timer_ataque -= delta * _mult_vel_ataque
 		if _timer_ataque <= 0.0:
@@ -198,6 +218,7 @@ func _processar_perseguicao(delta: float) -> void:
 			return
 
 		var dir: Vector2 = global_position.direction_to(_alvo.global_position)
+		_atualizar_direcao_visual(dir)
 		velocity = dir * (velocidade_base * _mult_velocidade)
 		move_and_slide()
 		_tocar_animacao("andando")
@@ -209,6 +230,7 @@ func _processar_fuga(_delta: float) -> void:
 		return
 
 	var dir_fuga: Vector2 = _alvo.global_position.direction_to(global_position)
+	_atualizar_direcao_visual(dir_fuga)
 	velocity = dir_fuga * (velocidade_base * _mult_velocidade)
 	move_and_slide()
 	_tocar_animacao("andando")
@@ -242,6 +264,7 @@ func _executar_ataque() -> void:
 	if not is_instance_valid(_alvo) or _estado_atual == Estado.MORTO:
 		return
 
+	_atualizar_direcao_visual(_alvo.global_position - global_position)
 	_tocar_animacao("atacando")
 	_contador_ataques += 1
 
@@ -268,12 +291,14 @@ func _executar_ataque() -> void:
 func _efeito_tremer_sprite() -> void:
 	if not _sprite:
 		return
+	if is_instance_valid(_tween_tremer_sprite) and _tween_tremer_sprite.is_running():
+		_tween_tremer_sprite.kill()
 	var pos_original: Vector2 = _sprite.position
-	var tween: Tween = create_tween()
+	_tween_tremer_sprite = create_tween()
 	for i: int in range(6):
 		var offset: Vector2 = Vector2(randf_range(-4.0, 4.0), randf_range(-3.0, 3.0))
-		tween.tween_property(_sprite, "position", pos_original + offset, 0.03)
-	tween.tween_property(_sprite, "position", pos_original, 0.03)
+		_tween_tremer_sprite.tween_property(_sprite, "position", pos_original + offset, 0.03)
+	_tween_tremer_sprite.tween_property(_sprite, "position", pos_original, 0.03)
 
 # ============================================================
 # 6. RECEBIMENTO DE DANO E GATILHO DE HP CRÍTICO
@@ -301,12 +326,14 @@ func receber_dano(quantidade: int, atacante: Node2D = null) -> void:
 	if _fase_critica == FaseCritica.NENHUMA and vida_atual > 0 and float(vida_atual) <= (float(vida_maxima) * limiar_hp_critico):
 		_ativar_comportamento_critico()
 
-	if _sprite:
-		var tween_escala: Tween = create_tween()
-		tween_escala.tween_property(_sprite, "scale", Vector2(1.3, 0.7), 0.1)
-		tween_escala.tween_property(_sprite, "scale", Vector2.ONE, 0.1)
+	if _sprite and vida_atual > 0:
+		var cor_base: Color = _sprite.modulate
+		if is_instance_valid(_tween_escala_dano) and _tween_escala_dano.is_running():
+			_tween_escala_dano.kill()
+		_tween_escala_dano = create_tween()
+		_tween_escala_dano.tween_property(_sprite, "scale", _escala_sprite_base * Vector2(1.3, 0.7), 0.1)
+		_tween_escala_dano.tween_property(_sprite, "scale", _escala_sprite_base, 0.1)
 
-		var cor_base: Color = Color(1.0, 0.45, 0.45) if _fase_critica != FaseCritica.NENHUMA else Color.WHITE
 		_sprite.modulate = Color.RED
 		await get_tree().create_timer(0.1).timeout
 		if is_instance_valid(_sprite) and _estado_atual != Estado.MORTO:
@@ -475,13 +502,29 @@ func _atualizar_barra_vida() -> void:
 # 9. ANIMAÇÕES, MORTE E RESPAWN
 # ============================================================
 
+func _atualizar_direcao_visual(direcao: Vector2) -> void:
+	if not is_instance_valid(_sprite):
+		return
+	if absf(direcao.x) > 0.1:
+		_sprite.flip_h = direcao.x < 0.0
+	if absf(direcao.y) > 0.1:
+		_olhando_costas = direcao.y < 0.0
+
+
 func _tocar_animacao(nome: String) -> void:
-	if not _animador or not _animador.has_animation(nome):
+	if _estado_atual == Estado.MORTO or not is_instance_valid(_animador):
 		return
-	if _animador.current_animation == "atacando" and _animador.is_playing() and nome != "atacando":
+	var animacao: String = nome + "_costas" if _olhando_costas else nome
+	if not _animador.has_animation(animacao):
+		animacao = nome
+	if not _animador.has_animation(animacao):
 		return
-	if _animador.current_animation != nome:
-		_animador.play(nome)
+	var ataque_atual: bool = _animador.current_animation in ["atacando", "atacando_costas"]
+	var novo_ataque: bool = animacao in ["atacando", "atacando_costas"]
+	if ataque_atual and _animador.is_playing() and not novo_ataque:
+		return
+	if _animador.current_animation != animacao or not _animador.is_playing():
+		_animador.play(animacao)
 
 
 func _conceder_xp_ao_jogador() -> void:
@@ -498,6 +541,7 @@ func _morrer() -> void:
 	print("💀 ", nome_criatura, " morreu!")
 	_estado_atual = Estado.MORTO
 	velocity = Vector2.ZERO
+	_congelar_em_frame_morto()
 	_conceder_xp_ao_jogador()
 	_alvo = null
 	_tempo_queimadura_restante = 0.0
@@ -540,8 +584,11 @@ func _respawnar() -> void:
 	_tempo_queimadura_restante = 0.0
 
 	if _sprite:
-		_sprite.modulate = Color.WHITE
-		_sprite.scale = Vector2.ONE
+		_sprite.modulate = _modulate_sprite_base
+		_sprite.scale = _escala_sprite_base
+		_sprite.position = _posicao_sprite_base
+		_sprite.flip_h = _flip_h_sprite_base
+	_olhando_costas = false
 
 	_atualizar_barra_vida()
 

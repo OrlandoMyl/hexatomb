@@ -11,6 +11,7 @@ signal loot_esgotado(cadaver: Node2D)
 @export_category("Identidade e Aparência")
 @export var nome_criatura: String = "Azure Crab"
 @export var vida_maxima: int = 450
+@export var xp_recompensa: int = 35
 @export var fonte_pixel: Font
 @export var cor_visual: Color = Color(0.35, 0.72, 1.0, 1.0)
 @export var escala_visual: Vector2 = Vector2(1.25, 1.25)
@@ -81,6 +82,11 @@ var _tempo_sem_alcance: float = 0.0
 var _timer_ataque: float = 0.0
 var _carregando_super_tiro: bool = false
 var _marcador_sqm_atual: Node2D = null
+var _olhando_costas: bool = false
+var _posicao_sprite_base: Vector2 = Vector2.ZERO
+var _flip_h_sprite_base: bool = false
+var _tween_tremer_sprite: Tween = null
+var _tween_escala_dano: Tween = null
 
 # Multiplicadores de Fúria / Desespero
 var _mult_velocidade: float = 1.0
@@ -112,6 +118,10 @@ func _ready() -> void:
 		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_sprite.modulate = cor_visual
 		_sprite.scale = escala_visual
+		_posicao_sprite_base = _sprite.position
+		_flip_h_sprite_base = _sprite.flip_h
+	if fonte_pixel == null and ResourceLoader.exists("res://Fonts/born2bsporty-fs.otf"):
+		fonte_pixel = load("res://Fonts/born2bsporty-fs.otf") as Font
 
 	_criar_interface_vida()
 	_iniciar_ciclo_idle()
@@ -141,8 +151,7 @@ func _physics_process(delta: float) -> void:
 		Estado.FUGINDO:
 			_processar_fuga(delta)
 
-	if abs(velocity.x) > 1.0 and _sprite:
-		_sprite.flip_h = (velocity.x < 0.0)
+	_atualizar_direcao_visual(velocity)
 
 func _iniciar_ciclo_idle() -> void:
 	_estado_atual = Estado.IDLE
@@ -198,6 +207,7 @@ func _processar_combate_distancia(delta: float) -> void:
 
 	if dist < dist_min_px:
 		var dir_recuo: Vector2 = _alvo.global_position.direction_to(global_position)
+		_atualizar_direcao_visual(dir_recuo)
 		velocity = dir_recuo * (velocidade_base * _mult_velocidade)
 		move_and_slide()
 		_tocar_animacao("andando")
@@ -211,6 +221,7 @@ func _processar_combate_distancia(delta: float) -> void:
 			return
 
 		var dir_aprox: Vector2 = global_position.direction_to(_alvo.global_position)
+		_atualizar_direcao_visual(dir_aprox)
 		velocity = dir_aprox * (velocidade_base * _mult_velocidade)
 		move_and_slide()
 		_tocar_animacao("andando")
@@ -218,11 +229,12 @@ func _processar_combate_distancia(delta: float) -> void:
 		_tempo_sem_alcance = 0.0
 		velocity = Vector2.ZERO
 		move_and_slide()
+		_atualizar_direcao_visual(_alvo.global_position - global_position)
 		_tocar_animacao("parado")
 
 	if dist <= dist_max_px and not _carregando_super_tiro:
-		if _sprite and velocity == Vector2.ZERO:
-			_sprite.flip_h = (_alvo.global_position.x < global_position.x)
+		if velocity == Vector2.ZERO:
+			_atualizar_direcao_visual(_alvo.global_position - global_position)
 
 		_timer_ataque -= delta * _mult_vel_ataque
 		if _timer_ataque <= 0.0:
@@ -235,6 +247,7 @@ func _processar_fuga(_delta: float) -> void:
 		return
 
 	var dir_fuga: Vector2 = _alvo.global_position.direction_to(global_position)
+	_atualizar_direcao_visual(dir_fuga)
 	velocity = dir_fuga * (velocidade_base * _mult_velocidade)
 	move_and_slide()
 	_tocar_animacao("andando")
@@ -258,8 +271,7 @@ func _escolher_e_executar_ataque() -> void:
 	if not is_instance_valid(_alvo) or _estado_atual != Estado.COMBATE_DISTANCIA:
 		return
 
-	if _sprite:
-		_sprite.flip_h = (_alvo.global_position.x < global_position.x)
+	_atualizar_direcao_visual(_alvo.global_position - global_position)
 
 	var rolagem: float = randf()
 	if rolagem < 0.55:
@@ -283,8 +295,7 @@ func _executar_rajada_seis_tiros() -> void:
 		if not is_instance_valid(alvo_rajada) or _estado_atual != Estado.COMBATE_DISTANCIA:
 			return
 
-		if _sprite:
-			_sprite.flip_h = (alvo_rajada.global_position.x < global_position.x)
+		_atualizar_direcao_visual(alvo_rajada.global_position - global_position)
 
 		var dano_base_tiro: int = randi_range(dano_minimo, dano_maximo)
 		var dano_fracionado: int = maxi(1, int(round((float(dano_base_tiro) / 5.0) * _mult_dano_causado)))
@@ -321,7 +332,7 @@ func _executar_super_tiro_phasing() -> void:
 
 	if _sprite:
 		_sprite.modulate = _obter_cor_estado()
-		_sprite.flip_h = (pos_sqm_alvo.x < global_position.x)
+		_atualizar_direcao_visual(pos_sqm_alvo - global_position)
 
 	_tocar_animacao("atacando")
 
@@ -434,13 +445,15 @@ func _criar_marcador_sqm(pos_centro: Vector2) -> Sprite2D:
 func _efeito_tremer_sprite(duracao_total: float = 0.2) -> void:
 	if not _sprite:
 		return
+	if is_instance_valid(_tween_tremer_sprite) and _tween_tremer_sprite.is_running():
+		_tween_tremer_sprite.kill()
 	var pos_original: Vector2 = _sprite.position
 	var passos: int = maxi(4, int(duracao_total / 0.03))
-	var tween: Tween = create_tween()
+	_tween_tremer_sprite = create_tween()
 	for i: int in range(passos):
 		var offset: Vector2 = Vector2(randf_range(-3.0, 3.0), randf_range(-2.0, 2.0))
-		tween.tween_property(_sprite, "position", pos_original + offset, 0.03)
-	tween.tween_property(_sprite, "position", pos_original, 0.03)
+		_tween_tremer_sprite.tween_property(_sprite, "position", pos_original + offset, 0.03)
+	_tween_tremer_sprite.tween_property(_sprite, "position", pos_original, 0.03)
 
 # ============================================================
 # 7. RECEBIMENTO DE DANO E GATILHO DE HP CRÍTICO
@@ -468,12 +481,14 @@ func receber_dano(quantidade: int, atacante: Node2D = null) -> void:
 	if _fase_critica == FaseCritica.NENHUMA and vida_atual > 0 and float(vida_atual) <= (float(vida_maxima) * limiar_hp_critico):
 		_ativar_comportamento_critico()
 
-	if _sprite:
-		var tween_escala: Tween = create_tween()
-		tween_escala.tween_property(_sprite, "scale", escala_visual * Vector2(1.25, 0.75), 0.1)
-		tween_escala.tween_property(_sprite, "scale", escala_visual, 0.1)
+	if _sprite and vida_atual > 0:
+		var cor_atual: Color = _sprite.modulate
+		if is_instance_valid(_tween_escala_dano) and _tween_escala_dano.is_running():
+			_tween_escala_dano.kill()
+		_tween_escala_dano = create_tween()
+		_tween_escala_dano.tween_property(_sprite, "scale", escala_visual * Vector2(1.25, 0.75), 0.1)
+		_tween_escala_dano.tween_property(_sprite, "scale", escala_visual, 0.1)
 
-		var cor_atual: Color = _obter_cor_estado()
 		_sprite.modulate = Color(1.0, 0.25, 0.25)
 		await get_tree().create_timer(0.1).timeout
 		if is_instance_valid(_sprite) and _estado_atual != Estado.MORTO and _estado_atual != Estado.CADAVER:
@@ -653,12 +668,51 @@ func _atualizar_barra_vida() -> void:
 # ============================================================
 
 func _tocar_animacao(nome: String) -> void:
-	if not is_instance_valid(_animador) or not _animador.has_animation(nome):
+	if _estado_atual == Estado.MORTO or _estado_atual == Estado.CADAVER or not is_instance_valid(_animador):
 		return
-	if _animador.current_animation == "atacando" and _animador.is_playing() and nome != "atacando":
+	var animacao: String = nome + "_costas" if _olhando_costas else nome
+	if not _animador.has_animation(animacao):
+		animacao = nome
+	if not _animador.has_animation(animacao):
 		return
-	if _animador.current_animation != nome:
-		_animador.play(nome)
+	var ataque_atual: bool = _animador.current_animation in ["atacando", "atacando_costas"]
+	var novo_ataque: bool = animacao in ["atacando", "atacando_costas"]
+	if ataque_atual and _animador.is_playing() and not novo_ataque:
+		return
+	if _animador.current_animation != animacao or not _animador.is_playing():
+		_animador.play(animacao)
+
+
+func _atualizar_direcao_visual(direcao: Vector2) -> void:
+	if not is_instance_valid(_sprite):
+		return
+	if absf(direcao.x) > 0.1:
+		_sprite.flip_h = direcao.x < 0.0
+	if absf(direcao.y) > 0.1:
+		_olhando_costas = direcao.y < 0.0
+
+
+func _conceder_xp_ao_jogador() -> void:
+	if xp_recompensa <= 0:
+		return
+	var alvo_xp: Node = _alvo
+	if not is_instance_valid(alvo_xp) or not alvo_xp.is_in_group("player"):
+		alvo_xp = get_tree().get_first_node_in_group("player")
+	if is_instance_valid(alvo_xp) and alvo_xp.has_method("notificar_abate_inimigo"):
+		alvo_xp.notificar_abate_inimigo(xp_recompensa)
+
+
+func _congelar_em_frame_morto() -> void:
+	if is_instance_valid(_animador):
+		_animador.stop(true)
+	if is_instance_valid(_sprite):
+		if is_instance_valid(_tween_tremer_sprite) and _tween_tremer_sprite.is_running():
+			_tween_tremer_sprite.kill()
+		if is_instance_valid(_tween_escala_dano) and _tween_escala_dano.is_running():
+			_tween_escala_dano.kill()
+		_sprite.modulate = cor_visual
+		_sprite.scale = escala_visual
+		_sprite.position = _posicao_sprite_base
 
 func _desconectar_timers_ciclo() -> void:
 	if is_instance_valid(_timer_cadaver) and _cb_timer_cadaver.is_valid():
@@ -784,6 +838,7 @@ func _morrer() -> void:
 	_estado_atual = Estado.CADAVER
 	_carregando_super_tiro = false
 	velocity = Vector2.ZERO
+	_conceder_xp_ao_jogador()
 	_alvo = null
 
 	if is_instance_valid(_marcador_sqm_atual):
@@ -802,7 +857,7 @@ func _morrer() -> void:
 
 	if is_instance_valid(_sprite):
 		_sprite.visible = true
-		_sprite.modulate = cor_visual.darkened(0.45)
+		_congelar_em_frame_morto()
 		_sprite.rotation_degrees = 90.0
 
 	_itens_loot_disponiveis = _sortear_loot()
@@ -891,6 +946,9 @@ func _respawnar() -> void:
 		_sprite.rotation_degrees = 0.0
 		_sprite.modulate = cor_visual
 		_sprite.scale = escala_visual
+		_sprite.position = _posicao_sprite_base
+		_sprite.flip_h = _flip_h_sprite_base
+	_olhando_costas = false
 
 	if is_instance_valid(_barra_vida):
 		_barra_vida.visible = true

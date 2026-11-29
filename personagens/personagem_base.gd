@@ -2,6 +2,9 @@ extends CharacterBody2D
 
 signal acao_lootear_concluida(itens_coletados: Array[String], cadaver: Node2D)
 signal status_alterado(hp_atual: int, hp_max: int, mana_atual: int, mana_max: int, xp_atual: int, xp_prox: int)
+signal dano_causado(quantidade: int, alvo: Node2D, habilidade: String)
+signal dano_recebido(quantidade: int, atacante: Node2D)
+signal cura_realizada(quantidade: int, origem: String)
 
 # ============================================================
 # 1. CONSTANTES, ENUMS, CONFIGURAÇÕES DE ARMAS E ESTADOS
@@ -149,6 +152,9 @@ var _contador_ataques: int = 0
 var _proximo_ataque_especial: int = 4
 
 var _fila_acoes: Array[Dictionary] = []
+var _tempo_pocao_paralela: float = 0.0
+var _tempo_lightblow_paralela: float = 0.0
+var _label_lightblow_contagem: Label
 
 var _lista_de_armas: Array[String] = []
 var _indice_arma_atual: int = 0
@@ -278,7 +284,8 @@ func notificar_abate_inimigo(xp_recompensa: int = 35) -> void:
 	ganhar_xp(xp_recompensa)
 
 
-func _usar_magia_especial_e() -> void:
+func _executar_lightblow() -> void:
+	_limpar_contagem_lightblow()
 	if not gastar_mana(CUSTO_MAGIA_E):
 		return
 
@@ -290,15 +297,18 @@ func _usar_magia_especial_e() -> void:
 			_olhar_para_ponto(_alvo_atual.global_position)
 			if _alvo_atual.has_method("receber_dano"):
 				_alvo_atual.receber_dano(dano_magico, self)
+				dano_causado.emit(dano_magico, _alvo_atual, "LightBlow")
 			_criar_particulas_pixel(_alvo_atual.global_position + Vector2(0, -10), 22, Color(0.35, 0.8, 1.0), 1.35)
 			atingiu_algo = true
 
 	if not atingiu_algo:
 		for inimigo: Node in get_tree().get_nodes_in_group("inimigos"):
 			if inimigo is Node2D and is_instance_valid(inimigo):
-				if global_position.distance_to(inimigo.global_position) <= DISTANCIA_MAGIA_E:
-					if inimigo.has_method("receber_dano"):
-						inimigo.receber_dano(dano_magico, self)
+				var alvo_magia: Node2D = inimigo as Node2D
+				if global_position.distance_to(alvo_magia.global_position) <= DISTANCIA_MAGIA_E:
+					if alvo_magia.has_method("receber_dano"):
+						alvo_magia.receber_dano(dano_magico, self)
+						dano_causado.emit(dano_magico, alvo_magia, "LightBlow")
 					_criar_particulas_pixel(inimigo.global_position + Vector2(0, -10), 18, Color(0.35, 0.8, 1.0), 1.2)
 					atingiu_algo = true
 					break
@@ -306,7 +316,52 @@ func _usar_magia_especial_e() -> void:
 	_efeito_tremer_sprite()
 	_tocar_sfx(som_ataque_especial if som_ataque_especial else som_ataque_normal, 1.25)
 	_criar_particulas_pixel(global_position + Vector2(0, -10), 16, Color(0.35, 0.85, 1.0), 1.15)
-	_criar_texto_flutuante("Arco -" + str(CUSTO_MAGIA_E) + " MP", Color(0.45, 0.85, 1.0))
+	_criar_texto_flutuante("LightBlow -" + str(CUSTO_MAGIA_E) + " MP", Color(0.45, 0.85, 1.0))
+
+
+func _armar_lightblow() -> void:
+	if _tempo_lightblow_paralela > 0.0:
+		return
+	if tick_do_relogio <= 0.0:
+		push_warning("LightBlow não armada: tick_do_relogio precisa ser maior que zero.")
+		return
+	if mana_atual < CUSTO_MAGIA_E:
+		_criar_texto_flutuante("Sem Mana!", Color(0.45, 0.75, 1.0))
+		return
+	_tempo_lightblow_paralela = tick_do_relogio
+	_atualizar_contagem_lightblow()
+	get_tree().call_group("interface", "registrar_log", "[color=#74d8ff]LightBlow armada; aguardando o próximo tick.[/color]", "sistema")
+
+
+func _atualizar_contagem_lightblow() -> void:
+	if _tempo_lightblow_paralela <= 0.0:
+		return
+	if not is_instance_valid(_label_lightblow_contagem):
+		_label_lightblow_contagem = Label.new()
+		_label_lightblow_contagem.name = "LightBlowCountdown"
+		_label_lightblow_contagem.position = Vector2(-60.0, -48.0)
+		_label_lightblow_contagem.size = Vector2(120.0, 16.0)
+		_label_lightblow_contagem.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label_lightblow_contagem.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_label_lightblow_contagem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_label_lightblow_contagem.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_label_lightblow_contagem.z_as_relative = false
+		_label_lightblow_contagem.z_index = 100
+		if fonte_pixel != null:
+			_label_lightblow_contagem.add_theme_font_override("font", fonte_pixel)
+		_label_lightblow_contagem.add_theme_font_size_override("font_size", 10)
+		_label_lightblow_contagem.add_theme_color_override("font_color", Color(0.45, 0.85, 1.0))
+		_label_lightblow_contagem.add_theme_color_override("font_outline_color", Color.BLACK)
+		_label_lightblow_contagem.add_theme_constant_override("outline_size", 3)
+		add_child(_label_lightblow_contagem)
+	var restante_ms: float = snappedf(_tempo_lightblow_paralela * 1000.0, 0.1)
+	_label_lightblow_contagem.text = "LightBlow em (" + String.num(restante_ms, 1) + " ms)"
+
+
+func _limpar_contagem_lightblow() -> void:
+	if is_instance_valid(_label_lightblow_contagem):
+		_label_lightblow_contagem.queue_free()
+	_label_lightblow_contagem = null
 
 # ============================================================
 # 5. INPUT E FILA PRIORITÁRIA DE CURA (COM ANTECIPAÇÃO)
@@ -318,7 +373,7 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_E:
-			_usar_magia_especial_e()
+			_armar_lightblow()
 			get_viewport().set_input_as_handled()
 			return
 
@@ -350,15 +405,10 @@ func _enfileirar_pocao_prioritaria() -> void:
 		print("🧪 Vida já está cheia!")
 		return
 
-	if not _fila_acoes.is_empty() and _fila_acoes[0].get("tipo", "") == ACAO_CURAR:
+	if _tempo_pocao_paralela > 0.0:
 		return
-
-	_fila_acoes.push_front({"tipo": ACAO_CURAR})
-	get_tree().call_group("interface", "atualizar_fila", _fila_acoes)
-
 	var esta_critico: bool = float(vida_atual) <= (float(vida_maxima) * limiar_hp_critico_pocao)
-	if esta_critico:
-		_tempo_acumulado = maxf(_tempo_acumulado, tick_do_relogio * 0.75)
+	_tempo_pocao_paralela = tick_do_relogio * (0.75 if esta_critico else 1.0)
 
 
 func _executar_cura_da_fila() -> void:
@@ -366,10 +416,13 @@ func _executar_cura_da_fila() -> void:
 		return
 
 	var percentual_cura: float = randf_range(0.30, 0.40)
-	var valor_curado: int = int(round(float(vida_maxima) * percentual_cura))
-	vida_atual = mini(vida_maxima, vida_atual + valor_curado)
+	var valor_planejado: int = int(round(float(vida_maxima) * percentual_cura))
+	var vida_antes: int = vida_atual
+	vida_atual = mini(vida_maxima, vida_atual + valor_planejado)
+	var valor_curado: int = vida_atual - vida_antes
 	_atualizar_barra_vida()
 	_notificar_status_hud()
+	cura_realizada.emit(valor_curado, "Poção")
 
 	print("🧪 Poção aplicada na fila! Recuperou +", valor_curado, " HP (", int(percentual_cura * 100), "%)")
 
@@ -383,18 +436,16 @@ func _executar_cura_da_fila() -> void:
 
 func _physics_process(delta: float) -> void:
 	_timer_visao = maxf(0.0, _timer_visao - delta)
-
-	if not _fila_acoes.is_empty() and _fila_acoes[0].get("tipo", "") == ACAO_CURAR:
-		_tempo_acumulado += delta
-		var limite_tick: float = tick_do_relogio * (0.65 if float(vida_atual) <= float(vida_maxima) * limiar_hp_critico_pocao else 1.0)
-		if _tempo_acumulado >= limite_tick:
-			_tempo_acumulado = 0.0
-			_fila_acoes.pop_front()
+	if _tempo_pocao_paralela > 0.0:
+		_tempo_pocao_paralela = maxf(0.0, _tempo_pocao_paralela - delta)
+		if _tempo_pocao_paralela == 0.0:
 			_executar_cura_da_fila()
-			get_tree().call_group("interface", "atualizar_fila", _fila_acoes)
-		_atualizar_proximidade_cadaver()
-		_sincronizar_weapon_com_corpo()
-		return
+	if _tempo_lightblow_paralela > 0.0:
+		_tempo_lightblow_paralela = maxf(0.0, _tempo_lightblow_paralela - delta)
+		if _tempo_lightblow_paralela == 0.0:
+			_executar_lightblow()
+		else:
+			_atualizar_contagem_lightblow()
 
 	var direcao_input: Vector2 = Input.get_vector("mover_esquerda", "mover_direita", "mover_cima", "mover_baixo")
 
@@ -898,12 +949,14 @@ func _executar_ataque_visual() -> void:
 
 	if _alvo_atual.has_method("receber_dano"):
 		_alvo_atual.receber_dano(dano_final, self)
+		dano_causado.emit(dano_final, _alvo_atual, "")
 
 
 func receber_dano(quantidade: int, atacante: Node2D = null) -> void:
 	vida_atual = maxi(0, vida_atual - quantidade)
 	_atualizar_barra_vida()
 	_notificar_status_hud()
+	dano_recebido.emit(quantidade, atacante)
 
 	if _estado == ESTADO_IDLE and _fila_acoes.is_empty() and is_instance_valid(atacante):
 		enfileirar_acao(ACAO_ATACAR, atacante)
@@ -1016,6 +1069,10 @@ func _limpar_fila() -> void:
 	if _linha_caminho:
 		_linha_caminho.clear_points()
 	get_tree().call_group("interface", "atualizar_fila", _fila_acoes)
+
+
+func cancelar_fila_acoes() -> void:
+	_limpar_fila()
 
 # ============================================================
 # 12. CLIQUES NO MAPA, ALVOS E 'DEAD CREATURE'
@@ -1492,6 +1549,8 @@ func _buscar_inimigo_mais_proximo() -> Node2D:
 
 func _mouse_sobre_popup_hud() -> bool:
 	var hud: Node = get_tree().get_first_node_in_group("interface")
+	if is_instance_valid(hud) and hud.has_method("ponto_sobre_hud"):
+		return bool(hud.call("ponto_sobre_hud", get_viewport().get_mouse_position()))
 	if is_instance_valid(hud) and hud.has_method("ponto_sobre_popup_character"):
 		return bool(hud.call("ponto_sobre_popup_character", get_viewport().get_mouse_position()))
 	return false

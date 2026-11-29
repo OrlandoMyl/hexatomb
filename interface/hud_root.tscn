@@ -16,14 +16,19 @@
 [ext_resource type="Texture2D" uid="uid://o3atljgagrss" path="res://interface/assets/xp_bar_bg.png" id="13_kx4av"]
 [ext_resource type="Texture2D" uid="uid://j0f83dv1paaa" path="res://interface/assets/xp_bar_fill.png" id="14_5f1h0"]
 
+[sub_resource type="Theme" id="Theme_avurg"]
+
 [sub_resource type="Theme" id="Theme_2stet"]
 default_font = ExtResource("3_2br3r")
+default_font_size = 10
 
 [node name="HudRoot" type="CanvasLayer" unique_id=187549420]
 script = ExtResource("1_6nx7e")
 icone_postura_perseguir = ExtResource("2_vjuek")
 icone_postura_posicao = ExtResource("3_vjuek")
 icone_postura_distancia = ExtResource("4_dtv5b")
+metadata/_edit_vertical_guides_ = [29.0, 47.0, 52.0, 57.0, 62.0, 67.0, 72.0, 77.0, 82.0]
+metadata/_edit_horizontal_guides_ = [109.0]
 
 [node name="CharacterMenu" type="Control" parent="." unique_id=1854355881]
 unique_name_in_owner = true
@@ -31,7 +36,7 @@ layout_mode = 3
 anchors_preset = 0
 offset_left = 12.0
 offset_top = 12.0
-offset_right = 232.0
+offset_right = 212.0
 offset_bottom = 350.0
 
 [node name="CharacterBar" type="NinePatchRect" parent="CharacterMenu" unique_id=1928093056]
@@ -78,12 +83,14 @@ stretch_mode = 5
 
 [node name="BtnToggleCharacter" type="TextureButton" parent="CharacterMenu/CharacterBar/ConteudoBar" unique_id=1888313714]
 unique_name_in_owner = true
+texture_filter = 1
 layout_mode = 0
 offset_left = 169.0
 offset_top = 59.0
 offset_right = 185.0
 offset_bottom = 75.0
 mouse_filter = 1
+toggle_mode = true
 texture_normal = ExtResource("6_ymwop")
 texture_pressed = ExtResource("7_2stet")
 
@@ -176,10 +183,11 @@ unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(200, 220)
 layout_mode = 0
-offset_top = 88.0
+offset_top = 132.0
 offset_right = 200.0
-offset_bottom = 308.0
+offset_bottom = 352.0
 mouse_filter = 1
+theme = SubResource("Theme_avurg")
 
 [node name="NinePatchRect" type="NinePatchRect" parent="CharacterMenu/CharacterPopup" unique_id=986546613]
 layout_mode = 2
@@ -227,6 +235,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 2
 mouse_filter = 2
+theme = SubResource("Theme_2stet")
 
 [node name="LblCharIdentidade" type="RichTextLabel" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/CharacterMenuTab" unique_id=420213474]
 unique_name_in_owner = true
@@ -237,6 +246,7 @@ theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/line_separation = -5
 theme_override_constants/paragraph_separation = 0
 theme_override_constants/outline_size = 3
+theme_override_font_sizes/normal_font_size = 11
 bbcode_enabled = true
 text = "[b]Cadett[/b] | SpaceCadet | [color=#ffd84d]Lv.1[/color]
 XP: 0/100
@@ -298,7 +308,13 @@ theme = SubResource("Theme_2stet")
 
 [node name="LblQuestlogPlaceholder" type="Label" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/QuestlogMenu" unique_id=205717495]
 unique_name_in_owner = true
+clip_contents = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+autowrap_mode = 3
 
 [node name="SocialMenu" type="VBoxContainer" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer" unique_id=849183596]
 unique_name_in_owner = true
@@ -309,10 +325,17 @@ size_flags_horizontal = 3
 size_flags_vertical = 2
 focus_mode = 3
 mouse_filter = 2
+theme = SubResource("Theme_2stet")
 
 [node name="LblSocialPlaceholder" type="Label" parent="CharacterMenu/CharacterPopup/NinePatchRect/VBoxContainer/AreaConteudo/ScrollContainer/SocialMenu" unique_id=1336882989]
 unique_name_in_owner = true
+clip_contents = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+autowrap_mode = 3
 
 [node name="HBoxContainer" type="HBoxContainer" parent="CharacterMenu/CharacterPopup/NinePatchRect" unique_id=516081644]
 layout_mode = 0
@@ -345,63 +368,284 @@ text = "Social"
 [node name="FilaAcoesMenu" type="Control" parent="." unique_id=520945426]
 unique_name_in_owner = true
 layout_mode = 3
-anchors_preset = 4
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_top = -20.0
-offset_right = 40.0
-offset_bottom = 20.0
-grow_vertical = 2
-mouse_filter = 2
+anchors_preset = 0
+offset_left = 12.0
+offset_top = 100.0
+offset_right = 212.0
+offset_bottom = 118.0
 
-[node name="ListaIconesFila" type="HBoxContainer" parent="FilaAcoesMenu" unique_id=430258455]
+[node name="MolduraFilaLog" type="NinePatchRect" parent="FilaAcoesMenu" unique_id=1591189225]
 layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
+offset_right = 200.0
+offset_bottom = 18.0
+mouse_filter = 0
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="FilaTopo" type="ColorRect" parent="FilaAcoesMenu" unique_id=707333842]
+layout_mode = 0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 198.0
+offset_bottom = 16.0
+mouse_filter = 2
+color = Color(0.08, 0.09, 0.12, 0.88)
+
+[node name="FilaVisual" type="Control" parent="FilaAcoesMenu" unique_id=1475567062]
+anchors_preset = 0
+offset_right = 200.0
+offset_bottom = 18.0
 mouse_filter = 2
 
-[node name="BtnCancelarAcao" type="Button" parent="FilaAcoesMenu" unique_id=186489615]
+[node name="Placeholder1" type="TextureButton" parent="FilaAcoesMenu/FilaVisual" unique_id=107338094]
+texture_filter = 1
+layout_mode = 0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = 17.0
+offset_bottom = 9.0
+stretch_mode = 0
+
+[node name="Placeholder2" type="TextureButton" parent="FilaAcoesMenu/FilaVisual" unique_id=1679803562]
+texture_filter = 1
+layout_mode = 0
+offset_left = 3.0
+offset_top = 9.0
+offset_right = 17.0
+offset_bottom = 15.0
+stretch_mode = 0
+
+[node name="SlotAtivo" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=1658943409]
 unique_name_in_owner = true
-modulate = Color(1, 0, 0, 1)
-self_modulate = Color(1, 0, 0, 1)
+texture_filter = 1
+layout_mode = 0
+offset_left = 18.0
+offset_top = 1.0
+offset_right = 34.0
+offset_bottom = 17.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Slot1" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=1236740727]
+texture_filter = 1
+custom_minimum_size = Vector2(4, 4)
 layout_mode = 0
 offset_left = 35.0
-offset_top = 57.0
-offset_right = 43.0
-offset_bottom = 65.0
+offset_top = 7.0
+offset_right = 39.0
+offset_bottom = 11.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="FiltroTodos" type="Button" parent="FilaAcoesMenu" unique_id=172646943]
-unique_name_in_owner = true
+[node name="Slot2" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=963087885]
+texture_filter = 1
+custom_minimum_size = Vector2(4, 4)
 layout_mode = 0
-offset_left = 5.0
-offset_top = 57.0
-offset_right = 13.0
-offset_bottom = 65.0
+offset_left = 40.0
+offset_top = 7.0
+offset_right = 44.0
+offset_bottom = 11.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="FiltroLoot" type="Button" parent="FilaAcoesMenu" unique_id=880363062]
-unique_name_in_owner = true
+[node name="Slot3" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=8031139]
+texture_filter = 1
+custom_minimum_size = Vector2(4, 4)
 layout_mode = 0
-offset_left = 24.0
-offset_top = 57.0
-offset_right = 32.0
-offset_bottom = 65.0
+offset_left = 45.0
+offset_top = 7.0
+offset_right = 49.0
+offset_bottom = 11.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="FiltroCombate" type="Button" parent="FilaAcoesMenu" unique_id=1303798092]
-unique_name_in_owner = true
+[node name="Slot4" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=1853463997]
+texture_filter = 1
+custom_minimum_size = Vector2(4, 4)
 layout_mode = 0
-offset_left = 15.0
-offset_top = 57.0
-offset_right = 23.0
-offset_bottom = 65.0
+offset_left = 50.0
+offset_top = 7.0
+offset_right = 54.0
+offset_bottom = 11.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Slot5" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=552103011]
+texture_filter = 1
+custom_minimum_size = Vector2(4, 4)
+layout_mode = 0
+offset_left = 55.0
+offset_top = 7.0
+offset_right = 59.0
+offset_bottom = 11.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Slot6" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=243077203]
+texture_filter = 1
+custom_minimum_size = Vector2(4, 4)
+layout_mode = 0
+offset_left = 60.0
+offset_top = 7.0
+offset_right = 64.0
+offset_bottom = 11.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Slot7" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=1805251745]
+texture_filter = 1
+custom_minimum_size = Vector2(4, 4)
+layout_mode = 0
+offset_left = 65.0
+offset_top = 7.0
+offset_right = 69.0
+offset_bottom = 11.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Slot8" type="TextureRect" parent="FilaAcoesMenu/FilaVisual" unique_id=1452297478]
+texture_filter = 1
+custom_minimum_size = Vector2(4, 4)
+layout_mode = 0
+offset_left = 70.0
+offset_top = 7.0
+offset_right = 74.0
+offset_bottom = 11.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MolduraHistorico" type="NinePatchRect" parent="FilaAcoesMenu" unique_id=8437406]
+layout_mode = 0
+offset_top = 40.0
+offset_right = 184.0
+offset_bottom = 152.0
+mouse_filter = 0
+patch_margin_left = 6
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
 
 [node name="LogHistorico" type="RichTextLabel" parent="FilaAcoesMenu" unique_id=925700057]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 1.0
-offset_top = 12.0
-offset_right = 41.0
-offset_bottom = 52.0
+offset_left = 8.0
+offset_top = 44.0
+offset_right = 176.0
+offset_bottom = 120.0
+theme = SubResource("Theme_2stet")
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/line_separation = -4
+theme_override_constants/outline_size = 3
+bbcode_enabled = true
+scroll_following = true
+
+[node name="BarraFiltros" type="HBoxContainer" parent="FilaAcoesMenu" unique_id=1399171175]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 124.0
+offset_right = 172.0
+offset_bottom = 150.0
 mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="FiltroTodos" type="TextureButton" parent="FilaAcoesMenu/BarraFiltros" unique_id=172646943]
+texture_filter = 1
+custom_minimum_size = Vector2(28, 24)
+layout_mode = 2
+tooltip_text = "Tudo"
+toggle_mode = true
+
+[node name="RotuloTodos" type="Label" parent="FilaAcoesMenu/BarraFiltros/FiltroTodos" unique_id=1575495762]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.08, 1)
+theme_override_font_sizes/font_size = 10
+text = "T"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FiltroCombate" type="TextureButton" parent="FilaAcoesMenu/BarraFiltros" unique_id=1303798092]
+texture_filter = 1
+custom_minimum_size = Vector2(28, 24)
+layout_mode = 2
+tooltip_text = "Combate / Dano"
+toggle_mode = true
+
+[node name="RotuloCombate" type="Label" parent="FilaAcoesMenu/BarraFiltros/FiltroCombate" unique_id=985996734]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.08, 1)
+text = "C"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FiltroLoot" type="TextureButton" parent="FilaAcoesMenu/BarraFiltros" unique_id=880363062]
+texture_filter = 1
+custom_minimum_size = Vector2(28, 24)
+layout_mode = 2
+tooltip_text = "Loot"
+toggle_mode = true
+
+[node name="RotuloLoot" type="Label" parent="FilaAcoesMenu/BarraFiltros/FiltroLoot" unique_id=96941928]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.08, 1)
+text = "L"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FiltroSistema" type="TextureButton" parent="FilaAcoesMenu/BarraFiltros" unique_id=1664409812]
+texture_filter = 1
+custom_minimum_size = Vector2(28, 24)
+layout_mode = 2
+tooltip_text = "Sistema"
+toggle_mode = true
+
+[node name="RotuloSistema" type="Label" parent="FilaAcoesMenu/BarraFiltros/FiltroSistema" unique_id=1963509987]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.08, 1)
+text = "S"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnCancelarAcao" type="TextureButton" parent="FilaAcoesMenu" unique_id=186489615]
+unique_name_in_owner = true
+z_index = 100
+texture_filter = 1
+layout_mode = 0
+offset_left = 183.0
+offset_top = 1.0
+offset_right = 199.0
+offset_bottom = 17.0
+stretch_mode = 0
 
 [node name="MapMenu" type="Control" parent="." unique_id=501339177]
 unique_name_in_owner = true
