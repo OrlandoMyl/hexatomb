@@ -1,4 +1,449 @@
 ---
-layout: blog
-collectionpage: posts
+layout: null
+title: "HexaTomb — Devlog / Blog"
+description: "Daily struggling of Hexatomb's Dev — Notas e marcos do desenvolvimento em PT-BR e EN."
 ---
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HexaTomb — Devlog / Blog</title>
+<meta name="description" content="Daily struggling of Hexatomb's Dev — RPG tático com fila de ações na Godot. Devlog por Orlando Myl / Orlando Berserker." />
+<meta name="theme-color" content="#0a0b0d" />
+
+<meta property="og:title" content="HexaTomb — Devlog / Blog" />
+<meta property="og:description" content="Daily struggling of Hexatomb's Dev — Bastidores reais, protótipos e marcos do projeto." />
+<meta property="og:type" content="website" />
+
+<style>
+  /* ============================================================
+     Tokens
+     ============================================================ */
+  :root {
+    --bg:            #0a0b0d;
+    --bg-elev:       #101318;
+    --surface:       #131720;
+    --border:        #242a34;
+    --border-soft:   #1a1f27;
+
+    --text:          #e7e4dc;
+    --text-dim:      #9b9ba4;
+    --text-muted:    #6b6c75;
+
+    --accent:        #c9b48a;
+    --accent-bright: #e6d3a8;
+    --accent-ink:    #14110a;
+
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+                 "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo,
+                 Consolas, monospace;
+    --font-display: "Iowan Old Style", "Palatino Linotype", Palatino,
+                    "Book Antiqua", Georgia, "Times New Roman", serif;
+
+    --wrap: 1080px;
+    --radius: 12px;
+  }
+
+  /* ============================================================
+     Base
+     ============================================================ */
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(1100px 700px at 50% -12%,
+                rgba(201, 180, 138, 0.055), transparent 62%);
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  a { color: inherit; }
+
+  img, svg { display: block; max-width: 100%; }
+
+  .wrap {
+    width: 100%;
+    max-width: var(--wrap);
+    margin-inline: auto;
+    padding-inline: clamp(1.1rem, 4vw, 2rem);
+  }
+
+  .section { padding-block: clamp(2.4rem, 6vw, 4.5rem); }
+
+  .eyebrow {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.7rem;
+  }
+
+  /* ============================================================
+     Header
+     ============================================================ */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(10, 11, 13, 0.72);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: 62px;
+  }
+
+  .brand {
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .brand span { color: var(--accent); }
+
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 1.6rem;
+  }
+
+  .nav a {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--text-dim);
+    transition: color 0.18s ease;
+  }
+  .nav a:hover,
+  .nav a.is-current { color: var(--accent-bright); }
+
+  .lang {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border-soft);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.015);
+  }
+
+  .lang button {
+    appearance: none;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    padding: 0.32rem 0.6rem;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    transition: background 0.18s ease, color 0.18s ease;
+  }
+  .lang button:hover { color: var(--text); }
+  .lang button.is-active {
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  @media (max-width: 720px) {
+    .nav { display: none; }
+  }
+
+  /* ============================================================
+     Cabeçalho do Devlog
+     ============================================================ */
+  .blog-hero {
+    padding-top: clamp(2rem, 4.5vw, 3.2rem);
+    padding-bottom: clamp(1.5rem, 3vw, 2.2rem);
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .blog-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(2rem, 6vw, 3.2rem);
+    line-height: 1.05;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .blog-tagline {
+    margin: 0.65rem 0 0;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .blog-lede {
+    margin: 1rem 0 0;
+    max-width: 62ch;
+    color: var(--text-dim);
+    font-size: 0.98rem;
+  }
+
+  /* ============================================================
+     Lista de Posts
+     ============================================================ */
+  .posts-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.9rem;
+  }
+
+  .post-card {
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, var(--surface), #10131a);
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .post-card:hover {
+    border-color: var(--border);
+    transform: translateY(-2px);
+  }
+
+  .post-link {
+    display: block;
+    padding: 1.35rem 1.4rem;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .post-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1rem;
+    margin-bottom: 0.45rem;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+  }
+
+  .post-date { color: var(--accent); }
+
+  .post-cats {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .post-cat {
+    padding: 0.12rem 0.5rem;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--text-dim);
+  }
+
+  .post-title {
+    margin: 0 0 0.45rem;
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.25rem, 2.8vw, 1.6rem);
+    line-height: 1.25;
+    color: var(--text);
+  }
+
+  .post-link:hover .post-title { color: var(--accent-bright); }
+
+  .post-excerpt {
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 0.93rem;
+  }
+
+  .post-read {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    margin-top: 0.85rem;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .empty-state {
+    padding: 2rem 1.5rem;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-dim);
+    font-size: 0.95rem;
+  }
+
+  /* ============================================================
+     Footer
+     ============================================================ */
+  .site-footer {
+    border-top: 1px solid var(--border-soft);
+    padding-block: 2rem;
+    margin-top: clamp(2rem, 5vw, 3.5rem);
+  }
+
+  .footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .footer-inner .dot { color: var(--accent); }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+</style>
+</head>
+
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../">Hexa<span>Tomb</span></a>
+
+      <nav class="nav" aria-label="Navegação principal">
+        <a href="../" data-i18n="nav.home">Início</a>
+        <a href="./" class="is-current" data-i18n="nav.devlog">Devlog</a>
+        <a href="../#about" data-i18n="nav.about">Sobre</a>
+        <a href="https://github.com/OrlandoMyl/hexatomb" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+
+      <div class="lang" role="group" aria-label="Idioma / Language">
+        <button type="button" data-lang="pt" aria-pressed="true">PT</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="blog-hero wrap">
+      <span class="eyebrow" data-i18n="blog.eyebrow">Diário de Desenvolvimento · Godot</span>
+      <h1 class="blog-title" data-i18n="blog.title">HexaTomb Devlog</h1>
+      <p class="blog-tagline">Daily struggling of Hexatomb's Dev</p>
+      <p class="blog-lede" data-i18n="blog.lede">
+        Registros diretos de marcos, protótipos, testes técnicos e bastidores do HexaTomb — sem maquiagem.
+      </p>
+    </section>
+
+    <section class="section wrap">
+      {% if site.posts and site.posts.size > 0 %}
+        <ol class="posts-list">
+          {% for post in site.posts %}
+            <li class="post-card">
+              <a class="post-link" href="{{ post.url | relative_url }}">
+                <div class="post-meta">
+                  <time class="post-date" datetime="{{ post.date | date_to_xmlschema }}">
+                    {{ post.date | date: "%Y-%m-%d" }}
+                  </time>
+                  {% if post.categories and post.categories.size > 0 %}
+                    <span class="post-cats">
+                      {% for cat in post.categories %}
+                        <span class="post-cat">{{ cat }}</span>
+                      {% endfor %}
+                    </span>
+                  {% endif %}
+                </div>
+
+                <h2 class="post-title">{{ post.title }}</h2>
+
+                {% if post.excerpt and post.excerpt != "" %}
+                  <p class="post-excerpt">{{ post.excerpt | strip_html | truncate: 210 }}</p>
+                {% endif %}
+
+                <span class="post-read">
+                  <span data-i18n="post.read">Ler entrada</span>
+                  <span aria-hidden="true">→</span>
+                </span>
+              </a>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <div class="empty-state" data-i18n="blog.empty">
+          Nenhuma postagem publicada ainda em docs/_posts/.
+        </div>
+      {% endif %}
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>© <span id="year">2026</span> HexaTomb · Orlando Myl / Orlando Berserker</span>
+      <span><span class="dot">◆</span> <span data-i18n="footer.note">Feito com Godot. Em constante iteração.</span></span>
+    </div>
+  </footer>
+
+  <script>
+    const translations = {
+      pt: {
+        "nav.home": "Início",
+        "nav.devlog": "Devlog",
+        "nav.about": "Sobre",
+        "blog.eyebrow": "Diário de Desenvolvimento · Godot",
+        "blog.title": "HexaTomb Devlog",
+        "blog.lede": "Registros diretos de marcos, protótipos, testes técnicos e bastidores do HexaTomb — sem maquiagem.",
+        "post.read": "Ler entrada",
+        "blog.empty": "Nenhuma postagem publicada ainda em docs/_posts/.",
+        "footer.note": "Feito com Godot. Em constante iteração."
+      },
+      en: {
+        "nav.home": "Home",
+        "nav.devlog": "Devlog",
+        "nav.about": "About",
+        "blog.eyebrow": "Development Log · Godot",
+        "blog.title": "HexaTomb Devlog",
+        "blog.lede": "Direct notes on milestones, prototypes,
