@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{{ page.title | default: site.title }} — HexaTomb</title>
+<meta name="description" content="{{ page.excerpt | default: page.description | default: site.description | strip_html | strip_newlines | escape }}" />
+<meta name="theme-color" content="#0a0b0d" />
+
+<style>
+  :root {
+    --bg:            #0a0b0d;
+    --bg-elev:       #101318;
+    --surface:       #131720;
+    --border:        #242a34;
+    --border-soft:   #1a1f27;
+
+    --text:          #e7e4dc;
+    --text-dim:      #9b9ba4;
+    --text-muted:    #6b6c75;
+
+    --accent:        #c9b48a;
+    --accent-bright: #e6d3a8;
+    --accent-ink:    #14110a;
+
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+                 "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo,
+                 Consolas, monospace;
+    --font-display: "Iowan Old Style", "Palatino Linotype", Palatino,
+                    "Book Antiqua", Georgia, "Times New Roman", serif;
+
+    --wrap: 920px;
+    --radius: 12px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(1100px 700px at 50% -12%,
+                rgba(201, 180, 138, 0.055), transparent 62%);
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  a { color: var(--accent-bright); }
+  a:hover { color: var(--accent); }
+  img, svg { display: block; max-width: 100%; border-radius: 10px; }
+
+  .wrap {
+    width: 100%;
+    max-width: var(--wrap);
+    margin-inline: auto;
+    padding-inline: clamp(1.1rem, 4vw, 2rem);
+  }
+
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(10, 11, 13, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: 62px;
+  }
+
+  .brand {
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .brand span { color: var(--accent); }
+
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+  }
+
+  .nav a {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--text-dim);
+  }
+  .nav a:hover { color: var(--accent-bright); }
+
+  .lang {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border-soft);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.015);
+  }
+
+  .lang button {
+    appearance: none;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    padding: 0.32rem 0.6rem;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+  }
+  .lang button.is-active {
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  @media (max-width: 720px) {
+    .nav { display: none; }
+  }
+
+  .article-main {
+    padding-block: clamp(2rem, 5vw, 3.8rem);
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    margin-bottom: 1.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--text-dim);
+  }
+  .back-link:hover { color: var(--accent-bright); }
+
+  .article-header {
+    padding-bottom: 1.4rem;
+    margin-bottom: 1.8rem;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .article-meta {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    margin-bottom: 0.6rem;
+  }
+
+  .article-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.7rem, 4.5vw, 2.6rem);
+    line-height: 1.2;
+    color: var(--text);
+  }
+
+  .article-body {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    padding: clamp(1.3rem, 3.5vw, 2.2rem);
+    color: var(--text);
+  }
+
+  .article-body h2, .article-body h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    color: var(--accent-bright);
+    margin-top: 1.8rem;
+  }
+
+  .article-body p, .article-body li {
+    color: var(--text-dim);
+  }
+
+  .article-body code {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    background: var(--bg-elev);
+    border: 1px solid var(--border-soft);
+    padding: 0.15em 0.4em;
+    border-radius: 6px;
+    color: var(--accent);
+  }
+
+  .article-body pre {
+    overflow-x: auto;
+    padding: 1rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .article-body pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--text);
+  }
+
+  .site-footer {
+    border-top: 1px solid var(--border-soft);
+    padding-block: 2rem;
+    margin-top: clamp(2rem, 5vw, 3.5rem);
+  }
+
+  .footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .footer-inner .dot { color: var(--accent); }
+</style>
+</head>
+
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="{{ '/' | relative_url }}">Hexa<span>Tomb</span></a>
+
+      <nav class="nav" aria-label="Navegação principal">
+        <a href="{{ '/' | relative_url }}" data-i18n="nav.home">Início</a>
+        <a href="{{ '/blog/' | relative_url }}" data-i18n="nav.devlog">Devlog</a>
+        <a href="{{ '/#about' | relative_url }}" data-i18n="nav.about">Sobre</a>
+        <a href="https://github.com/OrlandoMyl/hexatomb" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+
+      <div class="lang" role="group" aria-label="Idioma / Language">
+        <button type="button" data-lang="pt" aria-pressed="true">PT</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="article-main wrap">
+    <a class="back-link" href="{{ '/blog/' | relative_url }}">
+      <span>←</span>
+      <span data-i18n="post.back">Voltar ao Devlog</span>
+    </a>
+
+    <header class="article-header">
+      {% if page.date %}
+        <div class="article-meta">{{ page.date | date: "%Y-%m-%d" }}</div>
+      {% endif %}
+      <h1 class="article-title">{{ page.title }}</h1>
+    </header>
+
+    <div class="article-body">
+      {{ content }}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>© <span id="year">2026</span> HexaTomb · Orlando Myl / Orlando Berserker</span>
+      <span><span class="dot">◆</span> <span data-i18n="footer.note">Feito com Godot. Em constante iteração.</span></span>
+    </div>
+  </footer>
+
+  <script>
+    const translations = {
+      pt: {
+        "nav.home": "Início",
+        "nav.devlog": "Devlog",
+        "nav.about": "Sobre",
+        "post.back": "Voltar ao Devlog",
+        "footer.note": "Feito com Godot. Em constante iteração."
+      },
+      en: {
+        "nav.home": "Home",
+        "nav.devlog": "Devlog",
+        "nav.about": "About",
+        "post.back": "Back to Devlog",
+        "footer.note": "Made with Godot. Constantly iterating."
+      }
+    };
+
+    (function () {
+      const STORAGE_KEY = "hexatomb-lang";
+      const buttons = document.querySelectorAll("[data-lang]");
+
+      function applyLang(lang) {
+        const dict = translations[lang] || translations.pt;
+        document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (dict[key]) el.textContent = dict[key];
+        });
+
+        buttons.forEach((btn) => {
+          const active = btn.dataset.lang === lang;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+
+        try { localStorage.setItem(STORAGE_KEY, lang); } catch (e) {}
+      }
+
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => applyLang(btn.dataset.lang));
+      });
+
+      let initial = "pt";
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) initial = saved;
+        else if (navigator.language && navigator.language.toLowerCase().startsWith("en")) initial = "en";
+      } catch (e) {}
+
+      applyLang(initial);
+
+      const yearEl = document.getElementById("year");
+      if (yearEl) yearEl.textContent = new Date().getFullYear();
+    })();
+  </script>
+</body>
+</html>
