@@ -119,7 +119,7 @@ favicons: # Favicons are also used in the manifest file. Syntax is 'size: path'
   512: '/assets/logos/logo@512px.png'
   1024: '/assets/logos/logo@1024px.png'
 
-# 9. Site navigation
+## 9. Site navigation
 navigation_header:
   - title: Home
     url: /
@@ -129,32 +129,11 @@ navigation_header:
     url: /categories/
   - title: Search
     url: /search/
-  - title: GitHub Repo
+  - title: Repo
     url: https://github.com/OrlandoMyl/hexatomb
 
 navigation_footer:
-  - title: Created by David Darnes (Alembic Theme)
-    url: https://darn.es
   - title: "Orlando Myl / Orlando Berserker"
     url: https://github.com/OrlandoMyl
-
-social_links: # Appears in sidebar. Set the urls then uncomment and comment out as desired
-  Instagram: https://www.instagram.com/orlando.berserker
-  Twitter: https://twitter.com/mylhause
-  YouTube: https://www.youtube.com/@orlandomyl
-  GitHub: https://github.com/OrlandoMyl
-  RSS: /feed.xml
-
-sharing_links: # Appear at the bottom of single blog posts, add as desired. The value can be 'true' or the desired button colour
-  Twitter: "#0d94e7"
-  Email: true
-
-# Load custom fonts from fonts.google.com etc
-#
-# TIP: Try to keep the number of urls as low to reduce the performance cost
-#      If multiple fonts can be requested in a single url opt for this
-fonts:
-  preconnect_urls:
-    - https://fonts.gstatic.com
-  font_urls:
-    - https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap
+  - title: "Alembic Theme by David Darnes"
+    url: https://darn.es
