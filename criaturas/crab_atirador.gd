@@ -567,7 +567,7 @@ func _criar_dano_flutuante(dano: int) -> void:
 func _criar_particulas_pixel(pos_mundo: Vector2, quantidade: int, cor: Color) -> void:
 	if not is_inside_tree() or not get_parent():
 		return
-	var tamanhos: Array[int] = [2, 4]
+	var tamanhos: Array[int] = [1, 2]
 	for tam: int in tamanhos:
 		var particulas: CPUParticles2D = CPUParticles2D.new()
 		particulas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

@@ -140,7 +140,14 @@ func _processar_queimadura_no_alvo(delta: float) -> void:
 		_timer_dot_queimadura -= 1.0
 		var jogador: Node = get_tree().get_first_node_in_group("player")
 		if is_instance_valid(jogador) and dano_queimadura_tick > 0 and jogador.has_method("receber_dano"):
+			var vida_antes: int = int(jogador.get("vida_atual")) if "vida_atual" in jogador else -1
 			jogador.receber_dano(dano_queimadura_tick, self)
+			var dano_aplicado: int = dano_queimadura_tick
+			if vida_antes >= 0 and "vida_atual" in jogador:
+				dano_aplicado = maxi(0, vida_antes - int(jogador.get("vida_atual")))
+			var hud: Node = get_tree().get_first_node_in_group("interface")
+			if dano_aplicado > 0 and is_instance_valid(hud) and hud.has_method("registrar_dano_queimadura"):
+				hud.call("registrar_dano_queimadura", dano_aplicado)
 
 # --- ESTADO: IDLE ---
 func _iniciar_ciclo_idle() -> void:
@@ -401,7 +408,7 @@ func _criar_dano_flutuante(dano: int) -> void:
 
 
 func _criar_particulas_pixel(pos_mundo: Vector2, quantidade: int, cor: Color) -> void:
-	var tamanhos: Array[int] = [2, 4]
+	var tamanhos: Array[int] = [1, 2]
 	for tam: int in tamanhos:
 		var particulas: CPUParticles2D = CPUParticles2D.new()
 		particulas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

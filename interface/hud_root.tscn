@@ -15,6 +15,14 @@
 [ext_resource type="Texture2D" uid="uid://bj5ocqdn1lckh" path="res://interface/assets/mana_bar_fill.png" id="12_ylgo1"]
 [ext_resource type="Texture2D" uid="uid://o3atljgagrss" path="res://interface/assets/xp_bar_bg.png" id="13_kx4av"]
 [ext_resource type="Texture2D" uid="uid://j0f83dv1paaa" path="res://interface/assets/xp_bar_fill.png" id="14_5f1h0"]
+[ext_resource type="Texture2D" uid="uid://c1fcc36xtu22r" path="res://interface/assets/controls_cluster/btn_follow_normal.png" id="16_5f1h0"]
+[ext_resource type="Texture2D" uid="uid://bqw66mdruu7q2" path="res://interface/assets/controls_cluster/btn_follow_pressed.png" id="17_tp562"]
+[ext_resource type="Texture2D" uid="uid://defqosrgueyoj" path="res://interface/assets/controls_cluster/btn_pin_normal.png" id="18_ma28g"]
+[ext_resource type="Texture2D" uid="uid://b2i85rkv78sf5" path="res://interface/assets/controls_cluster/btn_pin_pressed.png" id="19_p5ytx"]
+[ext_resource type="Texture2D" uid="uid://cj4dvix5h3r2e" path="res://interface/assets/controls_cluster/btn_descanso_normal.png" id="20_05p3r"]
+[ext_resource type="Texture2D" uid="uid://di58ytlx18e4" path="res://interface/assets/controls_cluster/btn_descanso_pressed.png" id="21_xqnjw"]
+[ext_resource type="Texture2D" uid="uid://do7volkaith3s" path="res://interface/assets/controls_cluster/joystick_base.png" id="22_joystick_base"]
+[ext_resource type="Texture2D" uid="uid://b4uo5llrsn0xr" path="res://interface/assets/controls_cluster/joystick_knob.png" id="23_joystick_knob"]
 
 [sub_resource type="Theme" id="Theme_avurg"]
 
@@ -629,6 +637,8 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_top = 1.0
+offset_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.08, 0.08, 0.08, 1)
@@ -848,3 +858,99 @@ layout_mode = 0
 offset_right = 40.0
 offset_bottom = 40.0
 mouse_filter = 2
+
+[node name="ControlsCluster" type="Control" parent="." unique_id=1135689760]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -110.0
+offset_right = 140.0
+grow_vertical = 0
+mouse_filter = 1
+
+[node name="ClusterButtonsArea" type="Control" parent="ControlsCluster" unique_id=287088999]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="BtnPosturaCombate" type="TextureButton" parent="ControlsCluster/ClusterButtonsArea" unique_id=1264284919]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 0
+offset_top = 8.0
+offset_right = 16.0
+offset_bottom = 24.0
+mouse_filter = 1
+
+[node name="BtnFollow" type="TextureButton" parent="ControlsCluster/ClusterButtonsArea" unique_id=1424961123]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 0
+offset_left = 40.0
+offset_top = 8.0
+offset_right = 56.0
+offset_bottom = 24.0
+mouse_filter = 1
+texture_normal = ExtResource("16_5f1h0")
+texture_pressed = ExtResource("17_tp562")
+
+[node name="BtnMarcarPin" type="TextureButton" parent="ControlsCluster/ClusterButtonsArea" unique_id=1902655902]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 0
+offset_left = 57.0
+offset_top = 8.0
+offset_right = 73.0
+offset_bottom = 24.0
+mouse_filter = 1
+texture_normal = ExtResource("18_ma28g")
+texture_pressed = ExtResource("19_p5ytx")
+
+[node name="BtnDescanso" type="TextureButton" parent="ControlsCluster/ClusterButtonsArea" unique_id=1399556882]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 0
+offset_left = 21.0
+offset_top = 8.0
+offset_right = 37.0
+offset_bottom = 24.0
+mouse_filter = 1
+texture_normal = ExtResource("20_05p3r")
+texture_pressed = ExtResource("21_xqnjw")
+
+[node name="VirtualJoystick" type="Control" parent="ControlsCluster/ClusterButtonsArea" unique_id=413061340]
+z_index = 10
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 56.0
+offset_right = 56.0
+offset_bottom = 96.0
+mouse_filter = 2
+
+[node name="JoystickBase" type="TextureRect" parent="ControlsCluster/ClusterButtonsArea/VirtualJoystick" unique_id=2134364472]
+texture_filter = 1
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+texture = ExtResource("22_joystick_base")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="JoystickKnob" type="TextureRect" parent="ControlsCluster/ClusterButtonsArea/VirtualJoystick" unique_id=1174880524]
+texture_filter = 1
+layout_mode = 0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 28.0
+offset_bottom = 28.0
+mouse_filter = 2
+texture = ExtResource("23_joystick_knob")
+expand_mode = 1
+stretch_mode = 5

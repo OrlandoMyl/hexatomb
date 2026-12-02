@@ -5,6 +5,8 @@ signal status_alterado(hp_atual: int, hp_max: int, mana_atual: int, mana_max: in
 signal dano_causado(quantidade: int, alvo: Node2D, habilidade: String)
 signal dano_recebido(quantidade: int, atacante: Node2D)
 signal cura_realizada(quantidade: int, origem: String)
+signal postura_alterada(postura: int)
+signal panic_button_ativado
 
 # ============================================================
 # 1. CONSTANTES, ENUMS, CONFIGURAÇÕES DE ARMAS E ESTADOS
@@ -28,6 +30,7 @@ enum PosturaCombate {
 }
 
 const DISTANCIA_ATAQUE := 40.0
+const DISTANCIA_SEGURA_POSTURA: float = DISTANCIA_ATAQUE + 16.0
 const DISTANCIA_LOOT := 38.0
 const DISTANCIA_CLIQUE_ALVO := 32.0
 const DISTANCIA_CLIQUE_PROPRIO := 24.0
@@ -113,6 +116,12 @@ static var _cache_grids: Dictionary = {}
 @export var tick_do_relogio: float = 0.65
 @export var dano_base: int = 25
 
+@export_category("Recuperação de Descanso")
+@export_range(0, 1000, 1) var descanso_hp_por_tick: int = 12
+@export_range(0, 1000, 1) var descanso_mana_por_tick: int = 6
+# 0.25 recupera quatro vezes por tick normal, sem substituir o ritmo do personagem.
+@export_range(0.05, 2.0, 0.05) var multiplicador_intervalo_descanso: float = 0.25
+
 @export_category("Objetos e Áudio")
 @export var _body: Sprite2D
 @export var _animador: AnimationPlayer
@@ -152,9 +161,16 @@ var _contador_ataques: int = 0
 var _proximo_ataque_especial: int = 4
 
 var _fila_acoes: Array[Dictionary] = []
+var _controle_virtual_direcao: Vector2 = Vector2.ZERO
+var _controle_virtual_magnitude: float = 0.0
+var _descanso_ativo: bool = false
+var _tempo_descanso: float = 0.0
+var _modulate_original_body: Color = Color.WHITE
+var _tween_tint_descanso: Tween = null
 var _tempo_pocao_paralela: float = 0.0
+var _ultima_contagem_cura_decimos: int = -1
 var _tempo_lightblow_paralela: float = 0.0
-var _label_lightblow_contagem: Label
+var _ultima_contagem_lightblow_decimos: int = -1
 
 var _lista_de_armas: Array[String] = []
 var _indice_arma_atual: int = 0
@@ -196,6 +212,7 @@ func _ready() -> void:
 		_body.flip_h = false
 		if _body.texture == null:
 			_body.texture = load(CAMINHO_CORPO_BASE)
+		_modulate_original_body = _body.modulate
 	else:
 		push_warning("⚠️ [CADETT] Nó 'Textura' (Sprite2D) não encontrado.")
 
@@ -246,6 +263,106 @@ func _obter_xp_necessario_para_nivel(lv: int) -> int:
 	return int(round(530.0 * pow(1.22, float(maxi(0, lv - 5)))))
 
 
+func definir_postura(nova_postura: int) -> void:
+	var postura_limitada: int = clampi(nova_postura, 0, 2)
+	if int(postura_atual) == postura_limitada:
+		return
+	match postura_limitada:
+		PosturaCombate.PERSEGUIR:
+			postura_atual = PosturaCombate.PERSEGUIR
+		PosturaCombate.MANTER_POSICAO:
+			postura_atual = PosturaCombate.MANTER_POSICAO
+		PosturaCombate.MANTER_DISTANCIA:
+			postura_atual = PosturaCombate.MANTER_DISTANCIA
+	_caminho_pontos_pixels.clear()
+	_tempo_recalculo_rota = 0.0
+	if is_instance_valid(_linha_caminho):
+		_linha_caminho.clear_points()
+	postura_alterada.emit(postura_limitada)
+
+
+func definir_controle_virtual(direcao: Vector2, magnitude: float) -> void:
+	_controle_virtual_direcao = direcao.normalized() if direcao.length_squared() > 0.0 else Vector2.ZERO
+	_controle_virtual_magnitude = clampf(magnitude, 0.0, 1.0)
+	if _controle_virtual_magnitude <= 0.0:
+		_controle_virtual_direcao = Vector2.ZERO
+
+
+func limpar_controle_virtual() -> void:
+	_controle_virtual_direcao = Vector2.ZERO
+	_controle_virtual_magnitude = 0.0
+
+
+func acionar_panic_button() -> void:
+	_limpar_fila()
+	_definir_descanso_ativo(false)
+	get_tree().call_group("interface", "registrar_log", "Parou todas as ações", "sistema")
+	panic_button_ativado.emit()
+
+
+func ativar_descanso() -> void:
+	_limpar_fila()
+	limpar_controle_virtual()
+	var deve_descansar: bool = vida_atual > 0 and (vida_atual < vida_maxima or mana_atual < mana_maxima)
+	_definir_descanso_ativo(deve_descansar)
+	_tempo_descanso = 0.0
+
+
+func _definir_descanso_ativo(ativo: bool) -> void:
+	if _descanso_ativo == ativo:
+		return
+	_descanso_ativo = ativo
+	if is_instance_valid(_tween_tint_descanso) and _tween_tint_descanso.is_valid():
+		_tween_tint_descanso.kill()
+	_tween_tint_descanso = null
+	if not is_instance_valid(_body):
+		return
+	if not ativo:
+		_body.modulate = _modulate_original_body
+		if is_instance_valid(_weapon):
+			_weapon.modulate = _body.modulate
+		return
+
+	var tint_descanso: Color = Color(0.55, 1.0, 0.55, _modulate_original_body.a)
+	_body.modulate = _modulate_original_body
+	_tween_tint_descanso = create_tween().set_loops()
+	_tween_tint_descanso.tween_property(_body, "modulate", tint_descanso, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tween_tint_descanso.tween_property(_body, "modulate", _modulate_original_body, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _processar_recuperacao_descanso(delta: float) -> void:
+	if not _descanso_ativo:
+		return
+	if vida_atual <= 0 or (vida_atual >= vida_maxima and mana_atual >= mana_maxima):
+		_definir_descanso_ativo(false)
+		_tempo_descanso = 0.0
+		return
+	var pode_recuperar_hp: bool = vida_atual < vida_maxima and descanso_hp_por_tick > 0
+	var pode_recuperar_mana: bool = mana_atual < mana_maxima and descanso_mana_por_tick > 0
+	if not pode_recuperar_hp and not pode_recuperar_mana:
+		_definir_descanso_ativo(false)
+		_tempo_descanso = 0.0
+		return
+
+	var intervalo: float = maxf(0.05, tick_do_relogio * multiplicador_intervalo_descanso)
+	_tempo_descanso += delta
+	while _tempo_descanso >= intervalo and _descanso_ativo:
+		_tempo_descanso -= intervalo
+		var vida_anterior: int = vida_atual
+		var mana_anterior: int = mana_atual
+		vida_atual = mini(vida_maxima, vida_atual + maxi(0, descanso_hp_por_tick))
+		mana_atual = mini(mana_maxima, mana_atual + maxi(0, descanso_mana_por_tick))
+		var vida_recuperada: int = vida_atual - vida_anterior
+		if vida_recuperada > 0:
+			cura_realizada.emit(vida_recuperada, "Descanso")
+		if vida_atual != vida_anterior or mana_atual != mana_anterior:
+			_atualizar_barra_vida()
+			_notificar_status_hud()
+		if vida_atual >= vida_maxima and mana_atual >= mana_maxima:
+			_definir_descanso_ativo(false)
+			_tempo_descanso = 0.0
+
+
 func _notificar_status_hud() -> void:
 	status_alterado.emit(vida_atual, vida_maxima, mana_atual, mana_maxima, xp_atual, xp_proximo)
 	get_tree().call_group("interface", "atualizar_status_jogador", self)
@@ -277,6 +394,7 @@ func ganhar_xp(quantidade: int) -> void:
 	if subiu_nivel:
 		_criar_texto_flutuante("LEVEL UP! Lv." + str(nivel), Color(1.0, 0.92, 0.25))
 		_criar_particulas_pixel(global_position + Vector2(0, -14), 24, Color(1.0, 0.9, 0.25), 1.3)
+		get_tree().call_group("interface", "registrar_log", "LEVEL UP! Lv." + str(nivel), "sistema")
 	_notificar_status_hud()
 
 
@@ -287,10 +405,19 @@ func notificar_abate_inimigo(xp_recompensa: int = 35) -> void:
 func _executar_lightblow() -> void:
 	_limpar_contagem_lightblow()
 	if not gastar_mana(CUSTO_MAGIA_E):
+		get_tree().call_group(
+			"interface",
+			"registrar_log_atualizavel",
+			"conjuracao_lightblow",
+			"[color=#9aa5b4]LightBlow cancelada: mana insuficiente.[/color]",
+			"sistema",
+			true
+		)
 		return
 
 	var dano_magico: int = int(round(float(dano_base) * 1.6)) + (inteligencia * 2)
 	var atingiu_algo: bool = false
+	var dano_aplicado: int = 0
 
 	if is_instance_valid(_alvo_atual) and _alvo_atual.is_in_group("inimigos"):
 		if global_position.distance_to(_alvo_atual.global_position) <= DISTANCIA_MAGIA_E:
@@ -298,8 +425,9 @@ func _executar_lightblow() -> void:
 			if _alvo_atual.has_method("receber_dano"):
 				_alvo_atual.receber_dano(dano_magico, self)
 				dano_causado.emit(dano_magico, _alvo_atual, "LightBlow")
+				dano_aplicado = dano_magico
 			_criar_particulas_pixel(_alvo_atual.global_position + Vector2(0, -10), 22, Color(0.35, 0.8, 1.0), 1.35)
-			atingiu_algo = true
+			atingiu_algo = dano_aplicado > 0
 
 	if not atingiu_algo:
 		for inimigo: Node in get_tree().get_nodes_in_group("inimigos"):
@@ -309,14 +437,27 @@ func _executar_lightblow() -> void:
 					if alvo_magia.has_method("receber_dano"):
 						alvo_magia.receber_dano(dano_magico, self)
 						dano_causado.emit(dano_magico, alvo_magia, "LightBlow")
+						dano_aplicado = dano_magico
 					_criar_particulas_pixel(inimigo.global_position + Vector2(0, -10), 18, Color(0.35, 0.8, 1.0), 1.2)
-					atingiu_algo = true
-					break
+					if dano_aplicado > 0:
+						atingiu_algo = true
+						break
 
 	_efeito_tremer_sprite()
 	_tocar_sfx(som_ataque_especial if som_ataque_especial else som_ataque_normal, 1.25)
 	_criar_particulas_pixel(global_position + Vector2(0, -10), 16, Color(0.35, 0.85, 1.0), 1.15)
 	_criar_texto_flutuante("LightBlow -" + str(CUSTO_MAGIA_E) + " MP", Color(0.45, 0.85, 1.0))
+	var resultado: String = "LightBlow causou " + str(dano_aplicado) + " de dano."
+	if not atingiu_algo:
+		resultado = "LightBlow não atingiu nenhum alvo."
+	get_tree().call_group(
+		"interface",
+		"registrar_log_atualizavel",
+		"conjuracao_lightblow",
+		"[color=#74d8ff]" + resultado + "[/color]",
+		"combate",
+		true
+	)
 
 
 func _armar_lightblow() -> void:
@@ -328,40 +469,39 @@ func _armar_lightblow() -> void:
 	if mana_atual < CUSTO_MAGIA_E:
 		_criar_texto_flutuante("Sem Mana!", Color(0.45, 0.75, 1.0))
 		return
+	_definir_descanso_ativo(false)
+	_tempo_descanso = 0.0
 	_tempo_lightblow_paralela = tick_do_relogio
+	_ultima_contagem_lightblow_decimos = -1
+	get_tree().call_group(
+		"interface",
+		"registrar_log_atualizavel",
+		"conjuracao_lightblow",
+		"[color=#74d8ff]LightBlow em " + String.num(tick_do_relogio, 1) + "s[/color]",
+		"sistema"
+	)
 	_atualizar_contagem_lightblow()
-	get_tree().call_group("interface", "registrar_log", "[color=#74d8ff]LightBlow armada; aguardando o próximo tick.[/color]", "sistema")
 
 
 func _atualizar_contagem_lightblow() -> void:
 	if _tempo_lightblow_paralela <= 0.0:
 		return
-	if not is_instance_valid(_label_lightblow_contagem):
-		_label_lightblow_contagem = Label.new()
-		_label_lightblow_contagem.name = "LightBlowCountdown"
-		_label_lightblow_contagem.position = Vector2(-60.0, -48.0)
-		_label_lightblow_contagem.size = Vector2(120.0, 16.0)
-		_label_lightblow_contagem.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_label_lightblow_contagem.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_label_lightblow_contagem.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_label_lightblow_contagem.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_label_lightblow_contagem.z_as_relative = false
-		_label_lightblow_contagem.z_index = 100
-		if fonte_pixel != null:
-			_label_lightblow_contagem.add_theme_font_override("font", fonte_pixel)
-		_label_lightblow_contagem.add_theme_font_size_override("font_size", 10)
-		_label_lightblow_contagem.add_theme_color_override("font_color", Color(0.45, 0.85, 1.0))
-		_label_lightblow_contagem.add_theme_color_override("font_outline_color", Color.BLACK)
-		_label_lightblow_contagem.add_theme_constant_override("outline_size", 3)
-		add_child(_label_lightblow_contagem)
-	var restante_ms: float = snappedf(_tempo_lightblow_paralela * 1000.0, 0.1)
-	_label_lightblow_contagem.text = "LightBlow em (" + String.num(restante_ms, 1) + " ms)"
+	var decimos_restantes: int = maxi(0, int(ceil(_tempo_lightblow_paralela * 10.0)))
+	if decimos_restantes == _ultima_contagem_lightblow_decimos:
+		return
+	_ultima_contagem_lightblow_decimos = decimos_restantes
+	var segundos_restantes: float = float(decimos_restantes) / 10.0
+	get_tree().call_group(
+		"interface",
+		"registrar_log_atualizavel",
+		"conjuracao_lightblow",
+		"[color=#74d8ff]LightBlow em " + String.num(segundos_restantes, 1) + "s[/color]",
+		"sistema"
+	)
 
 
 func _limpar_contagem_lightblow() -> void:
-	if is_instance_valid(_label_lightblow_contagem):
-		_label_lightblow_contagem.queue_free()
-	_label_lightblow_contagem = null
+	_ultima_contagem_lightblow_decimos = -1
 
 # ============================================================
 # 5. INPUT E FILA PRIORITÁRIA DE CURA (COM ANTECIPAÇÃO)
@@ -392,7 +532,7 @@ func _input(event: InputEvent) -> void:
 				return
 			if _clique_sobre_hud(event.position):
 				return
-			_processar_clique_esquerdo()
+			_processar_clique_esquerdo(get_global_mouse_position())
 			get_viewport().set_input_as_handled()
 
 	if event.is_action_pressed("usar_pocao"):
@@ -407,12 +547,24 @@ func _enfileirar_pocao_prioritaria() -> void:
 
 	if _tempo_pocao_paralela > 0.0:
 		return
+	_definir_descanso_ativo(false)
+	_tempo_descanso = 0.0
 	var esta_critico: bool = float(vida_atual) <= (float(vida_maxima) * limiar_hp_critico_pocao)
 	_tempo_pocao_paralela = tick_do_relogio * (0.75 if esta_critico else 1.0)
+	_ultima_contagem_cura_decimos = -1
+	_atualizar_contagem_cura()
 
 
 func _executar_cura_da_fila() -> void:
 	if vida_atual >= vida_maxima:
+		get_tree().call_group(
+			"interface",
+			"registrar_log_atualizavel",
+			"acao_cura_pocao",
+			"[color=#9aa5b4]Cura não foi necessária: HP já cheio.[/color]",
+			"sistema",
+			true
+		)
 		return
 
 	var percentual_cura: float = randf_range(0.30, 0.40)
@@ -423,12 +575,37 @@ func _executar_cura_da_fila() -> void:
 	_atualizar_barra_vida()
 	_notificar_status_hud()
 	cura_realizada.emit(valor_curado, "Poção")
+	get_tree().call_group(
+		"interface",
+		"registrar_log_atualizavel",
+		"acao_cura_pocao",
+		"[color=#8fe8a0]Você recuperou " + str(valor_curado) + " HP.[/color]",
+		"sistema",
+		true
+	)
 
 	print("🧪 Poção aplicada na fila! Recuperou +", valor_curado, " HP (", int(percentual_cura * 100), "%)")
 
 	_tocar_sfx(som_pocao, 1.05)
 	_criar_texto_flutuante("+" + str(valor_curado), Color(0.2, 1.0, 0.4))
 	_criar_particulas_pixel(global_position + Vector2(0, -12), 14, Color(0.2, 1.0, 0.45), 1.0)
+
+
+func _atualizar_contagem_cura() -> void:
+	if _tempo_pocao_paralela <= 0.0:
+		return
+	var decimos_restantes: int = maxi(0, int(ceil(_tempo_pocao_paralela * 10.0)))
+	if decimos_restantes == _ultima_contagem_cura_decimos:
+		return
+	_ultima_contagem_cura_decimos = decimos_restantes
+	get_tree().call_group(
+		"interface",
+		"registrar_log_atualizavel",
+		"acao_cura_pocao",
+		"[color=#8fe8a0]Curando em ..." + String.num(float(decimos_restantes) / 10.0, 1) + "s[/color]",
+		"sistema"
+	)
+
 
 # ============================================================
 # 6. FÍSICA, MOVIMENTO E PROXIMIDADE DE 'DEAD CREATURE'
@@ -440,6 +617,8 @@ func _physics_process(delta: float) -> void:
 		_tempo_pocao_paralela = maxf(0.0, _tempo_pocao_paralela - delta)
 		if _tempo_pocao_paralela == 0.0:
 			_executar_cura_da_fila()
+		else:
+			_atualizar_contagem_cura()
 	if _tempo_lightblow_paralela > 0.0:
 		_tempo_lightblow_paralela = maxf(0.0, _tempo_lightblow_paralela - delta)
 		if _tempo_lightblow_paralela == 0.0:
@@ -448,10 +627,15 @@ func _physics_process(delta: float) -> void:
 			_atualizar_contagem_lightblow()
 
 	var direcao_input: Vector2 = Input.get_vector("mover_esquerda", "mover_direita", "mover_cima", "mover_baixo")
+	if direcao_input == Vector2.ZERO and _controle_virtual_magnitude > 0.0:
+		direcao_input = _controle_virtual_direcao * _controle_virtual_magnitude
 
 	if direcao_input != Vector2.ZERO:
+		_definir_descanso_ativo(false)
+		_tempo_descanso = 0.0
 		if not _fila_acoes.is_empty() or _alvo_atual != null:
 			_limpar_fila()
+			get_tree().call_group("interface", "registrar_log", "Parou todas as ações", "sistema")
 		_em_postura_batalha = false
 		_estado = ESTADO_MANUAL
 		_tempo_travado = 0.0
@@ -464,6 +648,8 @@ func _physics_process(delta: float) -> void:
 		_posicao_anterior = global_position
 		return
 
+	_processar_recuperacao_descanso(delta)
+
 	if _estado == ESTADO_MANUAL:
 		_estado = ESTADO_IDLE
 		velocity = Vector2.ZERO
@@ -474,8 +660,11 @@ func _physics_process(delta: float) -> void:
 	if _estado == ESTADO_MOVENDO or _estado == ESTADO_LOOTEANDO:
 		deve_verificar_travamento = true
 	elif _estado == ESTADO_PERSEGUINDO and is_instance_valid(_alvo_atual):
-		if global_position.distance_to(_alvo_atual.global_position) > DISTANCIA_ATAQUE:
-			deve_verificar_travamento = true
+		var distancia_alvo: float = global_position.distance_to(_alvo_atual.global_position)
+		if postura_atual == PosturaCombate.MANTER_DISTANCIA:
+			deve_verificar_travamento = distancia_alvo < DISTANCIA_SEGURA_POSTURA
+		else:
+			deve_verificar_travamento = distancia_alvo > DISTANCIA_ATAQUE
 
 	if deve_verificar_travamento:
 		var distancia_percorrida: float = global_position.distance_to(_posicao_anterior)
@@ -779,6 +968,28 @@ func _processar_perseguicao(delta: float) -> void:
 	var pos_alvo: Vector2 = _alvo_atual.global_position
 	var distancia_alvo: float = global_position.distance_to(pos_alvo)
 
+	if postura_atual == PosturaCombate.MANTER_DISTANCIA:
+		_tempo_acumulado = 0.0
+		if distancia_alvo < DISTANCIA_SEGURA_POSTURA:
+			_em_postura_batalha = false
+			var direcao_afastamento: Vector2 = global_position - pos_alvo
+			if direcao_afastamento.length_squared() <= 0.001:
+				direcao_afastamento = Vector2.RIGHT
+			else:
+				direcao_afastamento = direcao_afastamento.normalized()
+			var destino_seguro: Vector2 = pos_alvo + direcao_afastamento * DISTANCIA_SEGURA_POSTURA
+			_mover_ate_posicao(delta, destino_seguro)
+		else:
+			_em_postura_batalha = true
+			_caminho_pontos_pixels.clear()
+			if _linha_caminho:
+				_linha_caminho.clear_points()
+			velocity = Vector2.ZERO
+			move_and_slide()
+			_olhar_para_ponto(pos_alvo)
+			_tratar_animacao_movimento(false, true)
+		return
+
 	if distancia_alvo <= DISTANCIA_ATAQUE:
 		_em_postura_batalha = true
 		_caminho_pontos_pixels.clear()
@@ -953,6 +1164,8 @@ func _executar_ataque_visual() -> void:
 
 
 func receber_dano(quantidade: int, atacante: Node2D = null) -> void:
+	_definir_descanso_ativo(false)
+	_tempo_descanso = 0.0
 	vida_atual = maxi(0, vida_atual - quantidade)
 	_atualizar_barra_vida()
 	_notificar_status_hud()
@@ -974,7 +1187,7 @@ func receber_dano(quantidade: int, atacante: Node2D = null) -> void:
 		_body.modulate = Color.RED
 		await get_tree().create_timer(0.1).timeout
 		if is_instance_valid(_body):
-			_body.modulate = Color.WHITE
+			_body.modulate = _modulate_original_body
 
 	_criar_texto_flutuante("-" + str(quantidade), Color(1.0, 0.25, 0.25))
 	_criar_particulas_pixel(global_position + Vector2(0, -10), 10, Color(1.0, 0.3, 0.3), 1.0)
@@ -1024,6 +1237,8 @@ func enfileirar_acao(tipo: String, alvo: Node2D = null) -> void:
 			if ultima.get("tipo") == tipo and ultima.get("alvo") == alvo:
 				return
 
+		_definir_descanso_ativo(false)
+		_tempo_descanso = 0.0
 		var nova_acao: Dictionary = {"tipo": tipo, "alvo": alvo}
 		_fila_acoes.append(nova_acao)
 
@@ -1059,6 +1274,7 @@ func _limpar_fila() -> void:
 	for acao: Dictionary in _fila_acoes:
 		_remover_marcador(acao)
 	_fila_acoes.clear()
+	_definir_descanso_ativo(false)
 	_em_postura_batalha = false
 	_estado = ESTADO_IDLE
 	_alvo_atual = null
@@ -1078,8 +1294,14 @@ func cancelar_fila_acoes() -> void:
 # 12. CLIQUES NO MAPA, ALVOS E 'DEAD CREATURE'
 # ============================================================
 
-func _processar_clique_esquerdo() -> void:
-	var mouse_pos: Vector2 = get_global_mouse_position()
+func processar_clique_mapa_na_posicao(posicao_mundo: Vector2) -> void:
+	_processar_clique_esquerdo(posicao_mundo)
+
+
+func _processar_clique_esquerdo(posicao_mundo: Vector2) -> void:
+	var mouse_pos: Vector2 = posicao_mundo
+	_definir_descanso_ativo(false)
+	_tempo_descanso = 0.0
 
 	# 1. Prioridade: inimigo
 	var inimigos: Array[Node] = get_tree().get_nodes_in_group("inimigos")
@@ -1232,7 +1454,7 @@ func _criar_texto_flutuante(texto: String, cor: Color) -> void:
 func _criar_particulas_pixel(pos_mundo: Vector2, quantidade: int, cor: Color, mult_velocidade: float = 1.0) -> void:
 	if not is_inside_tree() or not get_parent():
 		return
-	var tamanhos: Array[int] = [2, 4]
+	var tamanhos: Array[int] = [1, 2]
 	for tam: int in tamanhos:
 		var particulas: CPUParticles2D = CPUParticles2D.new()
 		particulas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

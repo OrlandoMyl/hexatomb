@@ -1,17 +1,40 @@
 extends CanvasLayer
 
+class EfeitoPulsoDano extends RichTextEffect:
+	var bbcode: String = "pulse"
+
+	func _process_custom_fx(char_fx: CharFXTransform) -> bool:
+		var frequencia: float = float(char_fx.env.get("freq", 6.0))
+		var intensidade: float = 0.45 + 0.55 * (0.5 + 0.5 * sin(char_fx.elapsed_time * frequencia * TAU))
+		char_fx.color.a *= intensidade
+		return true
+
 signal solicitar_menu_principal
 signal solicitar_opcoes
 signal modo_battle_alterado(expandido: bool)
 signal character_popup_alterado(aberto: bool)
 signal aba_character_alterada(indice_aba: int)
+signal postura_combate_alterada(postura: int)
+signal panic_button_solicitado
+signal btn_descanso_posicao_alterada(posicao: Vector2)
 
 enum ModoBattle { MINI, FULL }
 enum AbaCharacter { CHARACTER, QUESTLOG, SOCIAL }
+enum EstadoLog { OCULTO, COMPULSORIO, MOLDURA }
 
 const PASTA_ASSETS := "res://interface/assets/"
 const PASTA_ASSETS_FILA := "res://interface/assets/action_queue/"
+const PASTA_ASSETS_CONTROLES := "res://interface/assets/controls_cluster/"
+const CAMINHO_CONFIG_CONTROLES := "user://opcoes_controles.cfg"
 const LARGURA_MAXIMA_FILA: float = 200.0
+const DISTANCIA_MINIMA_DRAG_JOYSTICK: float = 6.0
+const RAIO_MAXIMO_DRAG_JOYSTICK: float = 20.0
+const TAMANHO_BASE_JOYSTICK: Vector2 = Vector2(40.0, 40.0)
+const TAMANHO_KNOB_JOYSTICK: Vector2 = Vector2(16.0, 16.0)
+const ALTURA_LINHA_OVERLAY_LOG: float = 12.0
+const DURACAO_ANIMACAO_OVERLAY_LOG: float = 0.24
+const MAX_LINHAS_LOG_HISTORICO: int = 64
+const COOLDOWN_DESCANSO_FULL: float = 6.0
 const NOMES_ARMAS_INDICADOR := [
 	"Desarmado",
 	"Faca",
@@ -84,7 +107,7 @@ const ROTULOS_CONDICOES: Dictionary = {
 @export var cor_brilho_cura_hp: Color = Color(0.55, 1.65, 0.75, 1.0)
 
 @export_group("Log")
-@export var max_linhas_log: int = 8
+@export_range(1, MAX_LINHAS_LOG_HISTORICO, 1) var max_linhas_log: int = MAX_LINHAS_LOG_HISTORICO
 @export_range(0.05, 2.0, 0.05) var janela_agrupamento_log: float = 0.35
 
 @export_group("Fila, Log e Filtros")
@@ -99,6 +122,7 @@ const ROTULOS_CONDICOES: Dictionary = {
 @export var asset_btn_cancel_disabled: Texture2D
 @export var asset_btn_placeholder_normal: Texture2D
 @export var asset_btn_placeholder_pressed: Texture2D
+@export var asset_btn_placeholder_pressed2: Texture2D
 @export var asset_queue_main_empty: Texture2D
 @export var asset_queue_main_move: Texture2D
 @export var asset_queue_main_attack: Texture2D
@@ -125,6 +149,15 @@ const ROTULOS_CONDICOES: Dictionary = {
 @onready var _painel_battle: PanelContainer = get_node_or_null("%PainelBattle")
 @onready var _btn_expandir_battle: Button = get_node_or_null("%BtnExpandirBattle")
 @onready var _btn_postura_battle: Button = get_node_or_null("%BtnPosturaBattle")
+@onready var _controls_cluster: Control = get_node_or_null("%ControlsCluster")
+@onready var _cluster_buttons_area: Control = get_node_or_null("ControlsCluster/ClusterButtonsArea")
+@onready var _btn_postura_cluster: TextureButton = get_node_or_null("ControlsCluster/ClusterButtonsArea/BtnPosturaCombate")
+@onready var _btn_follow: TextureButton = get_node_or_null("ControlsCluster/ClusterButtonsArea/BtnFollow")
+@onready var _btn_marcar_pin: TextureButton = get_node_or_null("ControlsCluster/ClusterButtonsArea/BtnMarcarPin")
+@onready var _btn_descanso: TextureButton = get_node_or_null("ControlsCluster/ClusterButtonsArea/BtnDescanso")
+@onready var _virtual_joystick: Control = get_node_or_null("ControlsCluster/ClusterButtonsArea/VirtualJoystick")
+@onready var _joystick_base: TextureRect = get_node_or_null("ControlsCluster/ClusterButtonsArea/VirtualJoystick/JoystickBase")
+@onready var _joystick_knob: TextureRect = get_node_or_null("ControlsCluster/ClusterButtonsArea/VirtualJoystick/JoystickKnob")
 @onready var _btn_lootear_battle: Button = get_node_or_null("%BtnLootearBattle")
 @onready var _lista_alvos_battle: VBoxContainer = get_node_or_null("%ListaAlvosBattle")
 @onready var _painel_detalhes_battle: Control = get_node_or_null("%PainelDetalhesBattle")
@@ -176,6 +209,8 @@ var _timer_atualizacao_battle: float = 0.0
 var _linhas_log: Array[String] = []
 var _categorias_log: Array[String] = []
 var _ids_linhas_log: Array[String] = []
+var _ids_entradas_log: Array[int] = []
+var _proximo_id_entrada_log: int = 1
 var _eventos_log_pendentes: Dictionary = {}
 var _filtro_log: String = "todos"
 var _slots_fila: Array[TextureRect] = []
@@ -183,7 +218,9 @@ var _filtros_botoes: Array[TextureButton] = []
 var _btn_placeholders: Array[TextureButton] = []
 var _fallback_texturas: Dictionary = {}
 var _log_expandido: bool = false
+var _estado_log: EstadoLog = EstadoLog.OCULTO
 var _tween_log: Tween = null
+var _tween_pulso_dano_log: Tween = null
 var _altura_fila_compacta: float = 18.0
 var _altura_fila_expandida: float = 148.0
 
@@ -203,10 +240,23 @@ var _intensidade_campos_char: Dictionary = {
 }
 var _ultimos_valores_char: Dictionary = {}
 var _timer_atualizacao_char: float = 0.0
+var _cooldown_descanso_cheio: float = 0.0
 var _condicoes_restantes: Dictionary = {}
 var _texturas_status: Dictionary = {}
 var _player_conectado: Node = null
 var _arrastando_touch_popup: bool = false
+var _texturas_postura_cluster: Dictionary = {}
+var _tipo_arraste_joystick: String = ""
+var _id_touch_joystick: int = -1
+var _posicao_inicio_joystick: Vector2 = Vector2.ZERO
+var _posicao_inicio_viewport_joystick: Vector2 = Vector2.ZERO
+var _joystick_arraste_ativo: bool = false
+var _panic_button_disparado: bool = false
+var _overlay_log: Control = null
+var _overlay_log_labels: Array[RichTextLabel] = []
+var _overlay_log_ativos: Array[RichTextLabel] = []
+var _overlay_log_ids_ativos: Array[int] = []
+var _overlay_log_tweens: Dictionary = {}
 
 
 func _ready() -> void:
@@ -232,6 +282,7 @@ func _ready() -> void:
 	_configurar_painel_fila_log()
 	_preparar_barras_status()
 	_configurar_scroll_popup()
+	_configurar_cluster_controles()
 
 	if is_instance_valid(_modulo_battle):
 		_tamanho_battle_mini_editor = _modulo_battle.size
@@ -249,6 +300,10 @@ func _ready() -> void:
 
 	_conectar_botoes_ui()
 	_conectar_sinais_mundo()
+	var postura_inicial: int = 0
+	if is_instance_valid(_player_conectado) and "postura_atual" in _player_conectado:
+		postura_inicial = int(_player_conectado.get("postura_atual"))
+	_atualizar_visual_postura(postura_inicial)
 	_aplicar_modo_battle(_modo_battle)
 	_selecionar_aba_character(AbaCharacter.CHARACTER)
 	_atualizar_dados_character_menu()
@@ -277,6 +332,7 @@ func _carregar_assets_fila() -> void:
 		"asset_btn_cancel_pressed": "btn_cancel_pressed.png",
 		"asset_btn_placeholder_normal": "btn_placeholder_normal.png",
 		"asset_btn_placeholder_pressed": "btn_placeholder_pressed.png",
+		"asset_btn_placeholder_pressed2": "btn_placeholder_pressed2.png",
 		"asset_queue_main_empty": "queue_main_empty.png",
 		"asset_queue_main_move": "queue_main_move.png",
 		"asset_queue_main_attack": "queue_main_attack.png",
@@ -297,8 +353,6 @@ func _carregar_assets_fila() -> void:
 	for propriedade: String in arquivos.keys():
 		if get(propriedade) == null:
 			var caminho: String = PASTA_ASSETS_FILA + str(arquivos[propriedade])
-			if not ResourceLoader.exists(caminho) and caminho.contains("btn_placeholder"):
-				caminho = caminho.replace("btn_placeholder", "btn_paceholder")
 			if ResourceLoader.exists(caminho):
 				set(propriedade, load(caminho) as Texture2D)
 
@@ -311,6 +365,8 @@ func ponto_sobre_popup_character(pos_tela: Vector2) -> bool:
 
 func ponto_sobre_hud(pos_tela: Vector2) -> bool:
 	if is_instance_valid(_fila_acoes_menu) and _fila_acoes_menu.is_visible_in_tree() and _fila_acoes_menu.get_global_rect().has_point(pos_tela):
+		return true
+	if is_instance_valid(_controls_cluster) and _controls_cluster.is_visible_in_tree() and _controls_cluster.get_global_rect().has_point(pos_tela):
 		return true
 	if is_instance_valid(_character_bar) and _character_bar.is_visible_in_tree():
 		if _character_bar.get_global_rect().has_point(pos_tela):
@@ -366,6 +422,10 @@ func _preparar_barras_status() -> void:
 func _process(delta: float) -> void:
 	_processar_duracao_condicoes(delta)
 	_processar_eventos_log_pendentes(delta)
+	if _cooldown_descanso_cheio > 0.0:
+		_cooldown_descanso_cheio = maxf(0.0, _cooldown_descanso_cheio - delta)
+		if _cooldown_descanso_cheio == 0.0 and is_instance_valid(_btn_descanso):
+			_btn_descanso.disabled = false
 
 	if not is_instance_valid(_player_conectado):
 		_conectar_sinais_mundo()
@@ -390,6 +450,10 @@ func _on_player_status_alterado(_hp_atual: int, _hp_max: int, _mana_atual: int, 
 	_atualizar_dados_character_menu()
 
 
+func _on_player_postura_alterada(postura: int) -> void:
+	_atualizar_visual_postura(postura)
+
+
 func _nome_para_log(no: Node) -> String:
 	if not is_instance_valid(no):
 		return "Origem desconhecida"
@@ -400,6 +464,8 @@ func _nome_para_log(no: Node) -> String:
 
 func _agrupar_evento_log(tipo: String, origem: String, alvo: String, valor: int = 0, itens: Array[String] = [], habilidade: String = "") -> void:
 	var chave: String = tipo + "|" + origem + "|" + alvo + "|" + habilidade
+	var entrada_existente: bool = _eventos_log_pendentes.has(chave)
+	var janela_evento: float = _obter_janela_evento_log(tipo)
 	var entrada: Dictionary = _eventos_log_pendentes.get(chave, {
 		"tipo": tipo,
 		"origem": origem,
@@ -407,14 +473,24 @@ func _agrupar_evento_log(tipo: String, origem: String, alvo: String, valor: int 
 		"habilidade": habilidade,
 		"valores": [],
 		"itens": [],
-		"restante": janela_agrupamento_log
+		"restante": janela_evento
 	})
 	if valor > 0:
 		(entrada["valores"] as Array).append(valor)
 	for item: String in itens:
 		(entrada["itens"] as Array).append(item)
-	entrada["restante"] = janela_agrupamento_log
+	if tipo != "dano_causado" or not entrada_existente:
+		entrada["restante"] = janela_evento
 	_eventos_log_pendentes[chave] = entrada
+
+
+func _obter_janela_evento_log(tipo: String) -> float:
+	var janela: float = janela_agrupamento_log
+	if tipo == "dano_causado" and is_instance_valid(_player_conectado) and "tick_do_relogio" in _player_conectado:
+		var intervalo_ataque: float = float(_player_conectado.get("tick_do_relogio"))
+		if intervalo_ataque > 0.0:
+			janela = maxf(janela, intervalo_ataque + 0.1)
+	return janela
 
 
 func _processar_eventos_log_pendentes(delta: float) -> void:
@@ -441,12 +517,18 @@ func _finalizar_evento_log(entrada: Dictionary) -> void:
 		total += int(valor)
 	match tipo:
 		"dano_recebido":
-			registrar_log("[color=#ff7777]" + origem + " te causou " + str(total) + " de dano[/color]", "combate")
+			var total_recebido_formatado: String = _formatar_total_dano_log(total, valores.size() > 1)
+			registrar_log("[color=#ff7777]" + origem + " te causou " + total_recebido_formatado + " de dano[/color]", "combate")
+			if valores.size() > 1:
+				_agendar_limpeza_pulso_dano()
 		"dano_causado":
-			var mensagem_dano: String = "Você causou " + str(total) + " de dano em " + alvo
+			var total_causado_formatado: String = _formatar_total_dano_log(total, valores.size() > 1)
+			var mensagem_dano: String = "Você causou " + total_causado_formatado + " de dano em " + alvo
 			if not habilidade.is_empty():
 				mensagem_dano += " com " + habilidade
 			registrar_log("[color=#ffd06b]" + mensagem_dano + "[/color]", "combate")
+			if valores.size() > 1:
+				_agendar_limpeza_pulso_dano()
 		"cura":
 			registrar_log("[color=#8fe8a0]Você recuperou " + str(total) + " HP[/color]", "sistema")
 		"loot":
@@ -456,6 +538,27 @@ func _finalizar_evento_log(entrada: Dictionary) -> void:
 				itens_texto.append(str(item))
 			if not itens_texto.is_empty():
 				registrar_log("[color=#ffd84d]" + origem + " dropou " + _formatar_itens_loot_log(itens_texto) + "[/color]", "loot")
+
+
+func _formatar_total_dano_log(total: int, pulso: bool) -> String:
+	var valor: String = str(total)
+	if not pulso:
+		return valor
+	return "([pulse freq=6.0]" + valor + "[/pulse])"
+
+
+func _agendar_limpeza_pulso_dano() -> void:
+	if is_instance_valid(_tween_pulso_dano_log) and _tween_pulso_dano_log.is_valid():
+		_tween_pulso_dano_log.kill()
+	_tween_pulso_dano_log = create_tween()
+	_tween_pulso_dano_log.tween_interval(0.8)
+	_tween_pulso_dano_log.tween_callback(_limpar_pulsos_dano_log)
+
+
+func _limpar_pulsos_dano_log() -> void:
+	for indice: int in _linhas_log.size():
+		_linhas_log[indice] = _linhas_log[indice].replace("[pulse freq=6.0]", "").replace("[/pulse]", "")
+	_atualizar_log_filtrado()
 
 
 func _formatar_itens_loot_log(itens: Array[String]) -> String:
@@ -472,6 +575,8 @@ func _formatar_itens_loot_log(itens: Array[String]) -> String:
 func _on_player_dano_causado(quantidade: int, alvo: Node2D, habilidade: String) -> void:
 	if quantidade <= 0 or not is_instance_valid(alvo):
 		return
+	if habilidade == "LightBlow":
+		return
 	_agrupar_evento_log("dano_causado", "Você", _nome_para_log(alvo), quantidade, [], habilidade)
 
 
@@ -482,7 +587,7 @@ func _on_player_dano_recebido(quantidade: int, atacante: Node2D) -> void:
 
 
 func _on_player_cura_realizada(quantidade: int, origem: String) -> void:
-	if quantidade <= 0:
+	if quantidade <= 0 or origem == "Poção":
 		return
 	_agrupar_evento_log("cura", origem, "Você", quantidade)
 
@@ -494,22 +599,58 @@ func _processar_duracao_condicoes(delta: float) -> void:
 	for chave: String in _condicoes_restantes.keys():
 		var entry: Dictionary = _condicoes_restantes[chave]
 		var restante: float = float(entry.get("restante", 0.0)) - delta
+		if _eh_condicao_queimadura(chave):
+			entry["duracao_passada"] = float(entry.get("duracao_passada", 0.0)) + delta
 		if restante <= 0.0:
+			entry["restante"] = 0.0
+			_condicoes_restantes[chave] = entry
 			expiradas.append(chave)
 		else:
 			entry["restante"] = restante
 			_condicoes_restantes[chave] = entry
 			var segundo_exibido: int = int(ceil(restante))
 			if int(ceil(float(entry.get("restante_anterior", restante)))) != segundo_exibido:
-				registrar_log_atualizavel("condicao_" + chave, "[color=" + _obter_cor_condicao(chave) + "]" + _obter_rotulo_condicao(chave) + "... " + str(segundo_exibido) + "s[/color]", "sistema")
+				var texto_contagem: String = _obter_rotulo_condicao(chave) + "... " + str(segundo_exibido) + "s"
+				if _eh_condicao_queimadura(chave):
+					texto_contagem = "Queimando por " + str(segundo_exibido) + " segundos..."
+				registrar_log_atualizavel("condicao_" + chave, "[color=" + _obter_cor_condicao(chave) + "]" + texto_contagem + "[/color]", "sistema")
 			entry["restante_anterior"] = restante
 			_condicoes_restantes[chave] = entry
 	for chave_exp: String in expiradas:
-		var duracao_total: int = int(round(float(_condicoes_restantes[chave_exp].get("duracao", 0.0))))
+		var entrada_expirada: Dictionary = _condicoes_restantes[chave_exp]
+		var duracao_total: float = float(entrada_expirada.get("duracao", 0.0))
 		_condicoes_restantes.erase(chave_exp)
-		registrar_log_atualizavel("condicao_" + chave_exp, "[color=#9aa5b4]" + _obter_rotulo_condicao(chave_exp) + " terminou apÃ³s " + str(duracao_total) + " segundos.[/color]", "sistema", true)
+		var texto_final: String = _obter_rotulo_condicao(chave_exp) + " terminou após " + _formatar_segundos_log(duracao_total) + " segundos."
+		if _eh_condicao_queimadura(chave_exp):
+			duracao_total = float(entrada_expirada.get("duracao_passada", duracao_total))
+			var dano_total: int = int(entrada_expirada.get("dano_total", 0))
+			texto_final = "Queimou por " + _formatar_segundos_log(duracao_total) + " segundos e tomou " + str(dano_total) + " de dano"
+		registrar_log_atualizavel("condicao_" + chave_exp, "[color=#9aa5b4]" + texto_final + "[/color]", "sistema", true)
 	_atualizar_bandeja_status()
 	_atualizar_dados_character_menu()
+
+
+func _eh_condicao_queimadura(chave: String) -> bool:
+	return chave == "fire" or chave == "burning"
+
+
+func _formatar_segundos_log(segundos: float) -> String:
+	var arredondado: int = int(round(segundos))
+	if is_equal_approx(segundos, float(arredondado)):
+		return str(arredondado)
+	return String.num(snappedf(segundos, 0.1), 1)
+
+
+func registrar_dano_queimadura(quantidade: int) -> void:
+	if quantidade <= 0:
+		return
+	var chave_ativa: String = "fire" if _condicoes_restantes.has("fire") else "burning"
+	if not _condicoes_restantes.has(chave_ativa):
+		return
+	var entrada: Dictionary = _condicoes_restantes[chave_ativa]
+	entrada["dano_total"] = int(entrada.get("dano_total", 0)) + quantidade
+	_condicoes_restantes[chave_ativa] = entrada
+
 
 func aplicar_condicao(condicao: String, duracao_seg: float = 5.0) -> void:
 	var chave: String = condicao.strip_edges().to_lower()
@@ -518,19 +659,29 @@ func aplicar_condicao(condicao: String, duracao_seg: float = 5.0) -> void:
 
 	var duracao_valida: float = maxf(0.5, duracao_seg)
 	var atual_restante: float = 0.0
+	var dano_total: int = 0
+	var duracao_passada: float = 0.0
 	if _condicoes_restantes.has(chave):
 		atual_restante = float(_condicoes_restantes[chave].get("restante", 0.0))
+		dano_total = int(_condicoes_restantes[chave].get("dano_total", 0))
+		duracao_passada = float(_condicoes_restantes[chave].get("duracao_passada", 0.0))
 
+	var restante_novo: float = maxf(atual_restante, duracao_valida)
 	_condicoes_restantes[chave] = {
 		"chave": chave,
-		"restante": maxf(atual_restante, duracao_valida),
-		"restante_anterior": maxf(atual_restante, duracao_valida),
-		"duracao": maxf(atual_restante, duracao_valida)
+		"restante": restante_novo,
+		"restante_anterior": restante_novo,
+		"duracao": duracao_passada + restante_novo,
+		"duracao_passada": duracao_passada,
+		"dano_total": dano_total
 	}
 
 	var cor_hex: String = _obter_cor_condicao(chave)
 	var rotulo: String = _obter_rotulo_condicao(chave)
-	registrar_log_atualizavel("condicao_" + chave, "[color=" + cor_hex + "]" + rotulo + "... " + str(int(ceil(maxf(atual_restante, duracao_valida)))) + "s[/color]", "sistema")
+	var texto_contagem: String = rotulo + "... " + str(int(ceil(maxf(atual_restante, duracao_valida)))) + "s"
+	if _eh_condicao_queimadura(chave):
+		texto_contagem = "Queimando por " + _formatar_segundos_log(maxf(atual_restante, duracao_valida)) + " segundos..."
+	registrar_log_atualizavel("condicao_" + chave, "[color=" + cor_hex + "]" + texto_contagem + "[/color]", "sistema")
 	_atualizar_bandeja_status()
 	_atualizar_dados_character_menu()
 
@@ -538,7 +689,16 @@ func aplicar_condicao(condicao: String, duracao_seg: float = 5.0) -> void:
 func remover_condicao(condicao: String) -> void:
 	var chave: String = condicao.strip_edges().to_lower()
 	if _condicoes_restantes.has(chave):
+		var entrada_removida: Dictionary = _condicoes_restantes[chave]
+		var duracao_restante: float = float(entrada_removida.get("restante", 0.0))
+		var duracao_total: float = float(entrada_removida.get("duracao", duracao_restante))
 		_condicoes_restantes.erase(chave)
+		var texto_final: String = _obter_rotulo_condicao(chave) + " removida com " + _formatar_segundos_log(duracao_restante) + "s restantes."
+		if _eh_condicao_queimadura(chave):
+			var duracao_queimando: float = float(entrada_removida.get("duracao_passada", maxf(0.0, duracao_total - duracao_restante)))
+			var dano_total: int = int(entrada_removida.get("dano_total", 0))
+			texto_final = "Queimou por " + _formatar_segundos_log(duracao_queimando) + " segundos e tomou " + str(dano_total) + " de dano"
+		registrar_log_atualizavel("condicao_" + chave, "[color=#9aa5b4]" + texto_final + "[/color]", "sistema", true)
 		_atualizar_bandeja_status()
 		_atualizar_dados_character_menu()
 
@@ -561,6 +721,50 @@ func _obter_rotulo_condicao(chave: String) -> String:
 
 
 func _input(event: InputEvent) -> void:
+	if _tipo_arraste_joystick == "mouse":
+		if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_atualizar_arraste_joystick(_posicao_local_evento(event))
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_atualizar_arraste_joystick(_posicao_local_evento(event))
+			_encerrar_arraste_joystick()
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventScreenTouch:
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventScreenDrag:
+			get_viewport().set_input_as_handled()
+			return
+	elif _tipo_arraste_joystick == "touch":
+		if event is InputEventScreenDrag and event.index == _id_touch_joystick:
+			_atualizar_arraste_joystick(_posicao_local_evento(event))
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventScreenTouch and event.index == _id_touch_joystick and not event.pressed:
+			_atualizar_arraste_joystick(_posicao_local_evento(event))
+			_encerrar_arraste_joystick()
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventMouse:
+			get_viewport().set_input_as_handled()
+			return
+
+	if _tipo_arraste_joystick.is_empty():
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			var posicao_local: Vector2 = _posicao_local_evento(event)
+			if _ponto_dentro_cluster(posicao_local) and not _posicao_sobre_botao_cluster(posicao_local):
+				_iniciar_arraste_joystick("mouse", -1, posicao_local, _posicao_viewport_evento(event))
+				get_viewport().set_input_as_handled()
+				return
+		elif event is InputEventScreenTouch and event.pressed:
+			var posicao_local: Vector2 = _posicao_local_evento(event)
+			if _ponto_dentro_cluster(posicao_local) and not _posicao_sobre_botao_cluster(posicao_local):
+				_iniciar_arraste_joystick("touch", event.index, posicao_local, _posicao_viewport_evento(event))
+				get_viewport().set_input_as_handled()
+				return
+
 	if event is InputEventMouseButton and event.is_pressed():
 		var pos_mouse: Vector2 = event.position
 
@@ -629,6 +833,25 @@ func _carregar_texturas_status() -> void:
 
 
 func _conectar_botoes_ui() -> void:
+	if is_instance_valid(_cluster_buttons_area):
+		_cluster_buttons_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	if is_instance_valid(_btn_postura_cluster):
+		_btn_postura_cluster.mouse_filter = Control.MOUSE_FILTER_STOP
+		if not _btn_postura_cluster.pressed.is_connected(_on_btn_postura_cluster_pressionado):
+			_btn_postura_cluster.pressed.connect(_on_btn_postura_cluster_pressionado)
+	if is_instance_valid(_btn_follow):
+		_btn_follow.mouse_filter = Control.MOUSE_FILTER_STOP
+		if not _btn_follow.pressed.is_connected(_on_btn_follow_pressionado):
+			_btn_follow.pressed.connect(_on_btn_follow_pressionado)
+	if is_instance_valid(_btn_marcar_pin):
+		_btn_marcar_pin.mouse_filter = Control.MOUSE_FILTER_STOP
+		if not _btn_marcar_pin.pressed.is_connected(_on_btn_marcar_pin_pressionado):
+			_btn_marcar_pin.pressed.connect(_on_btn_marcar_pin_pressionado)
+	if is_instance_valid(_btn_descanso):
+		_btn_descanso.mouse_filter = Control.MOUSE_FILTER_STOP
+		_btn_descanso.disabled = _cooldown_descanso_cheio > 0.0
+		if not _btn_descanso.pressed.is_connected(_on_btn_descanso_pressionado):
+			_btn_descanso.pressed.connect(_on_btn_descanso_pressionado)
 	if is_instance_valid(_btn_toggle_character):
 		_btn_toggle_character.disabled = false
 		_btn_toggle_character.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -682,47 +905,72 @@ func _on_toggle_log_toggled(pressionado: bool) -> void:
 
 
 func definir_log_expandido(aberto: bool) -> void:
-	if not is_instance_valid(_fila_acoes_menu) or _log_expandido == aberto:
+	if not is_instance_valid(_fila_acoes_menu):
+		return
+	_definir_estado_log(EstadoLog.MOLDURA if aberto else EstadoLog.OCULTO)
+
+
+func _definir_estado_log(novo_estado: EstadoLog, animar: bool = true) -> void:
+	if not is_instance_valid(_fila_acoes_menu):
 		return
 	if is_instance_valid(_tween_log) and _tween_log.is_valid():
 		_tween_log.kill()
-	if aberto:
+	var estava_expandido: bool = _log_expandido
+	_estado_log = novo_estado
+	_log_expandido = novo_estado == EstadoLog.MOLDURA
+
+	if _log_expandido:
 		_fechar_popup_character_imediato()
-		_log_expandido = true
 		_fila_acoes_menu.clip_contents = false
 		_moldura_historico.visible = true
 		_texture_log.visible = true
 		_barra_filtros_log.visible = true
-		_tween_log = create_tween()
-		_tween_log.tween_property(_fila_acoes_menu, "size:y", _altura_fila_expandida, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if animar and _fila_acoes_menu.size.y < _altura_fila_expandida:
+			_tween_log = create_tween()
+			_tween_log.tween_property(_fila_acoes_menu, "size:y", _altura_fila_expandida, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		else:
+			_fila_acoes_menu.size.y = _altura_fila_expandida
 	else:
-		_log_expandido = false
-		if is_instance_valid(_btn_toggle_log):
-			_btn_toggle_log.set_pressed_no_signal(false)
-		_tween_log = create_tween()
-		_tween_log.tween_property(_fila_acoes_menu, "size:y", _altura_fila_compacta, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_tween_log.tween_callback(func() -> void:
-			if not _log_expandido:
-				_moldura_historico.visible = false
-				_texture_log.visible = false
-				_barra_filtros_log.visible = false
-		)
+		_moldura_historico.visible = false
+		_texture_log.visible = false
+		_barra_filtros_log.visible = false
+		if animar and estava_expandido:
+			_tween_log = create_tween()
+			_tween_log.tween_property(_fila_acoes_menu, "size:y", _altura_fila_compacta, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		else:
+			_fila_acoes_menu.size.y = _altura_fila_compacta
+
+	if is_instance_valid(_btn_toggle_log):
+		_btn_toggle_log.set_pressed_no_signal(false)
+		_atualizar_visual_botao_log()
+	if is_instance_valid(_overlay_log):
+		_overlay_log.visible = _estado_log == EstadoLog.COMPULSORIO
+	var ultima_entrada_id: int = _ids_entradas_log.back() if not _ids_entradas_log.is_empty() else -1
+	_atualizar_log_filtrado(ultima_entrada_id)
+
+
+func _atualizar_visual_botao_log() -> void:
+	if not is_instance_valid(_btn_toggle_log):
+		return
+	var textura_estado: Texture2D = asset_btn_placeholder_normal
+	var dica: String = "Log oculto"
+	match _estado_log:
+		EstadoLog.COMPULSORIO:
+			textura_estado = asset_btn_placeholder_pressed2
+			dica = "Log compulsório sem moldura"
+		EstadoLog.MOLDURA:
+			textura_estado = asset_btn_placeholder_pressed
+			dica = "Log com moldura"
+	if textura_estado == null:
+		textura_estado = _textura_placeholder_fallback()
+	_btn_toggle_log.texture_normal = textura_estado
+	_btn_toggle_log.texture_pressed = textura_estado
+	_btn_toggle_log.texture_hover = textura_estado
+	_btn_toggle_log.tooltip_text = dica
 
 
 func _recolher_log_imediato() -> void:
-	if is_instance_valid(_tween_log) and _tween_log.is_valid():
-		_tween_log.kill()
-	_log_expandido = false
-	if is_instance_valid(_fila_acoes_menu):
-		_fila_acoes_menu.size.y = _altura_fila_compacta
-	if is_instance_valid(_moldura_historico):
-		_moldura_historico.visible = false
-	if is_instance_valid(_texture_log):
-		_texture_log.visible = false
-	if is_instance_valid(_barra_filtros_log):
-		_barra_filtros_log.visible = false
-	if is_instance_valid(_btn_toggle_log):
-		_btn_toggle_log.set_pressed_no_signal(false)
+	_definir_estado_log(EstadoLog.OCULTO, false)
 
 
 func _fechar_popup_character_imediato() -> void:
@@ -754,6 +1002,208 @@ func _on_btn_expandir_battle_pressionado() -> void:
 
 func _on_btn_postura_pressionado() -> void:
 	_ciclar_postura_player()
+
+
+func _on_btn_postura_cluster_pressionado() -> void:
+	_ciclar_postura_player()
+
+
+func _on_btn_follow_pressionado() -> void:
+	registrar_log("Ainda não há ninguém para seguir", "sistema")
+
+
+func _on_btn_marcar_pin_pressionado() -> void:
+	registrar_log("Ande com suas próprias pernas", "sistema")
+
+
+func _on_btn_descanso_pressionado() -> void:
+	if _cooldown_descanso_cheio > 0.0:
+		return
+	if _personagem_com_hp_mana_cheios():
+		registrar_log("Estou pronto!", "sistema")
+		_cooldown_descanso_cheio = COOLDOWN_DESCANSO_FULL
+		if is_instance_valid(_btn_descanso):
+			_btn_descanso.disabled = true
+		if is_instance_valid(_player_conectado) and _player_conectado.has_method("ativar_descanso"):
+			_player_conectado.call("ativar_descanso")
+		return
+	registrar_log("Preciso mesmo descansar.", "sistema")
+	if is_instance_valid(_player_conectado) and _player_conectado.has_method("ativar_descanso"):
+		_player_conectado.call("ativar_descanso")
+
+
+func _personagem_com_hp_mana_cheios() -> bool:
+	if not is_instance_valid(_player_conectado):
+		return false
+	for propriedade: String in ["vida_atual", "vida_maxima", "mana_atual", "mana_maxima"]:
+		if not (propriedade in _player_conectado):
+			return false
+	return (
+		int(_player_conectado.get("vida_atual")) >= int(_player_conectado.get("vida_maxima"))
+		and int(_player_conectado.get("mana_atual")) >= int(_player_conectado.get("mana_maxima"))
+	)
+
+
+func _configurar_cluster_controles() -> void:
+	_carregar_texturas_postura_cluster()
+	_atualizar_visual_postura(0)
+	if is_instance_valid(_virtual_joystick):
+		_virtual_joystick.visible = false
+		_virtual_joystick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if is_instance_valid(_joystick_base):
+		_joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_joystick_base.size = TAMANHO_BASE_JOYSTICK
+	if is_instance_valid(_joystick_knob):
+		_joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_joystick_knob.size = TAMANHO_KNOB_JOYSTICK
+	if is_instance_valid(_controls_cluster) and is_instance_valid(_btn_descanso):
+		_carregar_posicao_btn_descanso()
+
+
+func _carregar_texturas_postura_cluster() -> void:
+	var arquivos: Array[String] = [
+		"btn_postura_seguir.png",
+		"btn_postura_wait.png",
+		"btn_postura_distancia.png"
+	]
+	for indice: int in arquivos.size():
+		var caminho: String = PASTA_ASSETS_CONTROLES + arquivos[indice]
+		if ResourceLoader.exists(caminho):
+			_texturas_postura_cluster[indice] = load(caminho) as Texture2D
+		else:
+			push_warning("Textura de postura não encontrada: " + caminho)
+
+
+func _posicao_viewport_evento(event: InputEvent) -> Vector2:
+	if event is InputEventMouse:
+		return (event as InputEventMouse).position
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).position
+	if event is InputEventScreenDrag:
+		return (event as InputEventScreenDrag).position
+	return Vector2.ZERO
+
+
+func _posicao_local_evento(event: InputEvent) -> Vector2:
+	if not is_instance_valid(_cluster_buttons_area):
+		return Vector2.ZERO
+	var posicao_viewport: Vector2 = _posicao_viewport_evento(event)
+	return _cluster_buttons_area.get_global_transform_with_canvas().affine_inverse() * posicao_viewport
+
+
+func _ponto_dentro_cluster(posicao_local: Vector2) -> bool:
+	return is_instance_valid(_cluster_buttons_area) and Rect2(Vector2.ZERO, _cluster_buttons_area.size).has_point(posicao_local)
+
+
+func _posicao_sobre_botao_cluster(posicao_local: Vector2) -> bool:
+	if not is_instance_valid(_cluster_buttons_area):
+		return false
+	var posicao_global: Vector2 = _cluster_buttons_area.get_global_transform_with_canvas() * posicao_local
+	for botao: TextureButton in [_btn_postura_cluster, _btn_follow, _btn_marcar_pin, _btn_descanso]:
+		if is_instance_valid(botao) and botao.is_visible_in_tree() and botao.get_global_rect().has_point(posicao_global):
+			return true
+	return false
+
+
+func _iniciar_arraste_joystick(tipo: String, id_touch: int, posicao: Vector2, posicao_viewport: Vector2) -> void:
+	_tipo_arraste_joystick = tipo
+	_id_touch_joystick = id_touch
+	_posicao_inicio_joystick = posicao
+	_posicao_inicio_viewport_joystick = posicao_viewport
+	_joystick_arraste_ativo = false
+	_panic_button_disparado = false
+
+
+func _atualizar_arraste_joystick(posicao: Vector2) -> void:
+	var deslocamento: Vector2 = posicao - _posicao_inicio_joystick
+	if not _joystick_arraste_ativo:
+		if deslocamento.length() < DISTANCIA_MINIMA_DRAG_JOYSTICK:
+			return
+		_joystick_arraste_ativo = true
+		if is_instance_valid(_virtual_joystick):
+			_virtual_joystick.visible = true
+			_virtual_joystick.position = _posicao_inicio_joystick - TAMANHO_BASE_JOYSTICK * 0.5
+
+	var deslocamento_limitado: Vector2 = deslocamento.limit_length(RAIO_MAXIMO_DRAG_JOYSTICK)
+	var magnitude: float = clampf(deslocamento.length() / RAIO_MAXIMO_DRAG_JOYSTICK, 0.0, 1.0)
+	var direcao: Vector2 = deslocamento.normalized() if magnitude > 0.0 else Vector2.ZERO
+	if is_instance_valid(_joystick_knob):
+		_joystick_knob.position = (TAMANHO_BASE_JOYSTICK - TAMANHO_KNOB_JOYSTICK) * 0.5 + deslocamento_limitado
+	if is_instance_valid(_player_conectado) and _player_conectado.has_method("definir_controle_virtual"):
+		_player_conectado.call("definir_controle_virtual", direcao, magnitude)
+	if magnitude >= 0.5 and not _panic_button_disparado:
+		_panic_button_disparado = true
+		panic_button_solicitado.emit()
+		if is_instance_valid(_player_conectado) and _player_conectado.has_method("acionar_panic_button"):
+			_player_conectado.call("acionar_panic_button")
+		elif is_instance_valid(_player_conectado) and _player_conectado.has_method("cancelar_fila_acoes"):
+			_player_conectado.call("cancelar_fila_acoes")
+
+
+func _encerrar_arraste_joystick() -> void:
+	if _joystick_arraste_ativo:
+		if is_instance_valid(_player_conectado) and _player_conectado.has_method("limpar_controle_virtual"):
+			_player_conectado.call("limpar_controle_virtual")
+	elif is_instance_valid(_player_conectado) and _player_conectado.has_method("processar_clique_mapa_na_posicao"):
+		var posicao_mundo: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * _posicao_inicio_viewport_joystick
+		_player_conectado.call("processar_clique_mapa_na_posicao", posicao_mundo)
+	if is_instance_valid(_virtual_joystick):
+		_virtual_joystick.visible = false
+	_tipo_arraste_joystick = ""
+	_id_touch_joystick = -1
+	_posicao_inicio_viewport_joystick = Vector2.ZERO
+	_joystick_arraste_ativo = false
+	_panic_button_disparado = false
+
+
+func _carregar_posicao_btn_descanso() -> void:
+	var config: ConfigFile = ConfigFile.new()
+	var erro: Error = config.load(CAMINHO_CONFIG_CONTROLES)
+	if erro == ERR_FILE_NOT_FOUND:
+		return
+	if erro != OK:
+		push_warning("Não foi possível carregar a posição de BtnDescanso: " + error_string(erro))
+		return
+	var posicao: Vector2 = Vector2(
+		float(config.get_value("controles", "descanso_x", _btn_descanso.position.x)),
+		float(config.get_value("controles", "descanso_y", _btn_descanso.position.y))
+	)
+	definir_posicao_btn_descanso(posicao, false)
+
+
+func obter_posicao_btn_descanso() -> Vector2:
+	if not is_instance_valid(_btn_descanso) or not is_instance_valid(_controls_cluster):
+		return Vector2.ZERO
+	var posicao_global: Vector2 = _btn_descanso.get_global_transform_with_canvas().origin
+	return _controls_cluster.get_global_transform_with_canvas().affine_inverse() * posicao_global
+
+
+func definir_posicao_btn_descanso(posicao_local: Vector2, salvar: bool = true) -> Vector2:
+	if not is_instance_valid(_btn_descanso) or not is_instance_valid(_controls_cluster):
+		return Vector2.ZERO
+	var area: Control = _btn_descanso.get_parent() as Control
+	var tamanho_limite: Vector2 = _controls_cluster.size
+	var posicao_limitada: Vector2 = Vector2(
+		clampf(posicao_local.x, 0.0, maxf(0.0, tamanho_limite.x - _btn_descanso.size.x)),
+		clampf(posicao_local.y, 0.0, maxf(0.0, tamanho_limite.y - _btn_descanso.size.y))
+	)
+	if is_instance_valid(area):
+		var posicao_global: Vector2 = _controls_cluster.get_global_transform_with_canvas() * posicao_limitada
+		_btn_descanso.position = area.get_global_transform_with_canvas().affine_inverse() * posicao_global
+	if salvar:
+		var config: ConfigFile = ConfigFile.new()
+		var erro_carga: Error = config.load(CAMINHO_CONFIG_CONTROLES)
+		if erro_carga != OK and erro_carga != ERR_FILE_NOT_FOUND:
+			push_error("Não foi possível ler a configuração dos controles: " + error_string(erro_carga))
+			return posicao_limitada
+		config.set_value("controles", "descanso_x", posicao_limitada.x)
+		config.set_value("controles", "descanso_y", posicao_limitada.y)
+		var erro_salvamento: Error = config.save(CAMINHO_CONFIG_CONTROLES)
+		if erro_salvamento != OK:
+			push_error("Não foi possível salvar a posição de BtnDescanso: " + error_string(erro_salvamento))
+			return posicao_limitada
+	btn_descanso_posicao_alterada.emit(posicao_limitada)
+	return posicao_limitada
 
 
 func _on_btn_lootear_pressionado() -> void:
@@ -1334,26 +1784,33 @@ func _ciclar_postura_player() -> void:
 
 	var atual: int = int(player.get("postura_atual"))
 	var proxima: int = (atual + 1) % 3
-	player.set("postura_atual", proxima)
+	if player.has_method("definir_postura"):
+		player.call("definir_postura", proxima)
+	else:
+		player.set("postura_atual", proxima)
+	postura_combate_alterada.emit(proxima)
 	_atualizar_visual_postura(proxima)
 
 
 func _atualizar_visual_postura(valor_postura: int) -> void:
-	if not is_instance_valid(_btn_postura_battle):
-		return
-	match valor_postura:
-		0:
-			_btn_postura_battle.text = "PERSEGUIR"
-			if icone_postura_perseguir != null:
-				_btn_postura_battle.icon = icone_postura_perseguir
-		1:
-			_btn_postura_battle.text = "POSIÃ‡ÃƒO"
-			if icone_postura_posicao != null:
-				_btn_postura_battle.icon = icone_postura_posicao
-		2:
-			_btn_postura_battle.text = "DISTÃ‚NCIA"
-			if icone_postura_distancia != null:
-				_btn_postura_battle.icon = icone_postura_distancia
+	if is_instance_valid(_btn_postura_battle):
+		match valor_postura:
+			0:
+				_btn_postura_battle.text = "PERSEGUIR"
+				if icone_postura_perseguir != null:
+					_btn_postura_battle.icon = icone_postura_perseguir
+			1:
+				_btn_postura_battle.text = "POSIÃ‡ÃƒO"
+				if icone_postura_posicao != null:
+					_btn_postura_battle.icon = icone_postura_posicao
+			2:
+				_btn_postura_battle.text = "DISTÃ‚NCIA"
+				if icone_postura_distancia != null:
+					_btn_postura_battle.icon = icone_postura_distancia
+	if is_instance_valid(_btn_postura_cluster) and _texturas_postura_cluster.has(valor_postura):
+		var textura: Texture2D = _texturas_postura_cluster[valor_postura] as Texture2D
+		_btn_postura_cluster.texture_normal = textura
+		_btn_postura_cluster.texture_pressed = textura
 
 
 func _lootear_alvo_selecionado() -> void:
@@ -1478,6 +1935,9 @@ func _conectar_sinais_mundo() -> void:
 	if player.has_signal("status_alterado"):
 		if not player.status_alterado.is_connected(_on_player_status_alterado):
 			player.status_alterado.connect(_on_player_status_alterado)
+	if player.has_signal("postura_alterada"):
+		if not player.postura_alterada.is_connected(_on_player_postura_alterada):
+			player.postura_alterada.connect(_on_player_postura_alterada)
 	if player.has_signal("dano_causado"):
 		if not player.dano_causado.is_connected(_on_player_dano_causado):
 			player.dano_causado.connect(_on_player_dano_causado)
@@ -1503,17 +1963,151 @@ func registrar_log(mensagem: String, categoria: String = "") -> void:
 			categoria = "loot"
 		elif mensagem_lower.contains("dano") or mensagem_lower.contains("ataque") or mensagem_lower.contains("combate"):
 			categoria = "combate"
+	_adicionar_linha_log(mensagem, categoria, "")
+
+
+func _adicionar_linha_log(mensagem: String, categoria: String, id_atualizavel: String) -> int:
+	var id_entrada: int = _proximo_id_entrada_log
+	_proximo_id_entrada_log += 1
 	_linhas_log.append(mensagem)
 	_categorias_log.append(categoria)
-	_ids_linhas_log.append("")
-	while _linhas_log.size() > max_linhas_log:
+	_ids_linhas_log.append(id_atualizavel)
+	_ids_entradas_log.append(id_entrada)
+	var limite_historico: int = mini(MAX_LINHAS_LOG_HISTORICO, maxi(1, max_linhas_log))
+	while _linhas_log.size() > limite_historico:
 		_linhas_log.pop_front()
 		_categorias_log.pop_front()
 		_ids_linhas_log.pop_front()
-	_atualizar_log_filtrado()
+		_ids_entradas_log.pop_front()
+	_atualizar_log_filtrado(id_entrada, true)
+	return id_entrada
 
 
-func registrar_log_atualizavel(id: String, mensagem: String, categoria: String, finalizar: bool = false) -> void:
+func _sincronizar_overlay_log(nova_entrada_id: int = -1, animar_nova: bool = false) -> void:
+	if not is_instance_valid(_texture_log):
+		return
+	_configurar_overlay_log()
+	if not is_instance_valid(_overlay_log) or _overlay_log_labels.is_empty():
+		return
+	_overlay_log.visible = _estado_log == EstadoLog.COMPULSORIO
+
+	var indices_filtrados: Array[int] = []
+	for indice: int in _linhas_log.size():
+		if _filtro_log == "todos" or _categorias_log[indice] == _filtro_log:
+			indices_filtrados.append(indice)
+	while indices_filtrados.size() > _overlay_log_labels.size():
+		indices_filtrados.pop_front()
+
+	var novos_ativos: Array[RichTextLabel] = []
+	var novos_ids: Array[int] = []
+	for indice_linha: int in indices_filtrados:
+		var id_entrada: int = _ids_entradas_log[indice_linha]
+		var label: RichTextLabel = null
+		var indice_existente: int = _overlay_log_ids_ativos.find(id_entrada)
+		if indice_existente >= 0 and indice_existente < _overlay_log_ativos.size():
+			label = _overlay_log_ativos[indice_existente]
+		if not is_instance_valid(label) or novos_ativos.has(label):
+			for candidata: RichTextLabel in _overlay_log_labels:
+				if not novos_ativos.has(candidata):
+					label = candidata
+					break
+		if not is_instance_valid(label):
+			continue
+		label.text = _linhas_log[indice_linha]
+		label.visible = true
+		novos_ativos.append(label)
+		novos_ids.append(id_entrada)
+
+	for label_antiga: RichTextLabel in _overlay_log_ativos:
+		if not novos_ativos.has(label_antiga):
+			_parar_animacao_overlay_log(label_antiga)
+			label_antiga.visible = false
+			label_antiga.modulate.a = 0.0
+	_overlay_log_ativos = novos_ativos
+	_overlay_log_ids_ativos = novos_ids
+
+	var ultima_linha_y: float = maxf(0.0, _overlay_log.size.y - ALTURA_LINHA_OVERLAY_LOG)
+	for indice: int in _overlay_log_ativos.size():
+		var label_atual: RichTextLabel = _overlay_log_ativos[indice]
+		var idade_linhas: int = _overlay_log_ativos.size() - indice - 1
+		var posicao_alvo: Vector2 = Vector2(0.0, roundf(ultima_linha_y - float(idade_linhas) * ALTURA_LINHA_OVERLAY_LOG))
+		var alfa_alvo: float = 1.0
+		if _overlay_log_ativos.size() > 1:
+			alfa_alvo = 1.0 - float(idade_linhas) / float(_overlay_log_ativos.size() - 1)
+		if animar_nova and _estado_log == EstadoLog.COMPULSORIO:
+			if _overlay_log_ids_ativos[indice] == nova_entrada_id:
+				label_atual.position = posicao_alvo + Vector2(0.0, ALTURA_LINHA_OVERLAY_LOG)
+				label_atual.modulate.a = 0.0
+			_animar_linha_overlay_log(label_atual, posicao_alvo, alfa_alvo)
+		else:
+			_parar_animacao_overlay_log(label_atual)
+			label_atual.position = posicao_alvo
+			label_atual.modulate.a = alfa_alvo
+
+
+func _configurar_overlay_log() -> void:
+	if not is_instance_valid(_texture_log):
+		return
+	if not is_instance_valid(_overlay_log):
+		_overlay_log = Control.new()
+		_overlay_log.name = "LogMessageOverlay"
+		_overlay_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_overlay_log.clip_contents = true
+		_overlay_log.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_overlay_log.z_index = 100
+		add_child(_overlay_log)
+	_overlay_log.visible = _estado_log == EstadoLog.COMPULSORIO
+	_overlay_log.position = _texture_log.get_global_transform().origin
+	_overlay_log.size = _texture_log.size
+
+	var quantidade_linhas: int = mini(
+		mini(MAX_LINHAS_LOG_HISTORICO, maxi(1, max_linhas_log)),
+		maxi(1, floori(_overlay_log.size.y / ALTURA_LINHA_OVERLAY_LOG))
+	)
+	while _overlay_log_labels.size() < quantidade_linhas:
+		var label: RichTextLabel = RichTextLabel.new()
+		label.name = "LogOverlayLine" + str(_overlay_log_labels.size() + 1)
+		label.bbcode_enabled = true
+		label.install_effect(EfeitoPulsoDano.new())
+		label.fit_content = false
+		label.clip_contents = true
+		label.scroll_active = false
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		label.size = Vector2(_overlay_log.size.x, ALTURA_LINHA_OVERLAY_LOG)
+		label.add_theme_color_override("font_outline_color", Color.BLACK)
+		label.add_theme_constant_override("outline_size", 3)
+		label.add_theme_constant_override("line_separation", -4)
+		if is_instance_valid(_texture_log) and _texture_log.theme != null:
+			label.theme = _texture_log.theme
+		label.visible = false
+		_overlay_log.add_child(label)
+		_overlay_log_labels.append(label)
+	for label: RichTextLabel in _overlay_log_labels:
+		label.size.x = _overlay_log.size.x
+
+
+func _animar_linha_overlay_log(label: RichTextLabel, posicao_alvo: Vector2, alfa_alvo: float) -> void:
+	var id_label: int = label.get_instance_id()
+	_parar_animacao_overlay_log(label)
+	var tween: Tween = create_tween().set_parallel(true)
+	tween.tween_property(label, "position", posicao_alvo, DURACAO_ANIMACAO_OVERLAY_LOG).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", alfa_alvo, DURACAO_ANIMACAO_OVERLAY_LOG).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_overlay_log_tweens[id_label] = tween
+
+
+func _parar_animacao_overlay_log(label: RichTextLabel) -> void:
+	var id_label: int = label.get_instance_id()
+	if not _overlay_log_tweens.has(id_label):
+		return
+	var tween: Tween = _overlay_log_tweens[id_label] as Tween
+	if is_instance_valid(tween) and tween.is_valid():
+		tween.kill()
+	_overlay_log_tweens.erase(id_label)
+
+
+func registrar_log_atualizavel(id: String, mensagem: String, categoria: String, finalizar: bool = false) -> int:
 	for indice: int in _ids_linhas_log.size():
 		if _ids_linhas_log[indice] == id:
 			_linhas_log[indice] = mensagem
@@ -1521,10 +2115,8 @@ func registrar_log_atualizavel(id: String, mensagem: String, categoria: String, 
 			if finalizar:
 				_ids_linhas_log[indice] = ""
 			_atualizar_log_filtrado()
-			return
-	registrar_log(mensagem, categoria)
-	if not _ids_linhas_log.is_empty() and not finalizar:
-		_ids_linhas_log[_ids_linhas_log.size() - 1] = id
+			return _ids_entradas_log[indice]
+	return _adicionar_linha_log(mensagem, categoria, id if not finalizar else "")
 
 
 func atualizar_fila(fila: Array) -> void:
@@ -1582,8 +2174,10 @@ func _configurar_painel_fila_log() -> void:
 	moldura_historico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	moldura_historico.visible = false
 	_texture_log.bbcode_enabled = true
+	_texture_log.install_effect(EfeitoPulsoDano.new())
 	_texture_log.fit_content = false
-	_texture_log.scroll_following = true
+	_texture_log.scroll_following = false
+	_texture_log.scroll_active = true
 	_texture_log.mouse_filter = Control.MOUSE_FILTER_STOP
 	_texture_log.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_texture_log.visible = false
@@ -1602,6 +2196,7 @@ func _configurar_painel_fila_log() -> void:
 		var placeholder: TextureButton = fila_visual.get_node(nome_no) as TextureButton
 		placeholder.mouse_filter = Control.MOUSE_FILTER_STOP
 		placeholder.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		placeholder.toggle_mode = false
 		if placeholder.texture_normal == null:
 			placeholder.texture_normal = asset_btn_placeholder_normal if asset_btn_placeholder_normal != null else _textura_placeholder_fallback()
 		if placeholder.texture_pressed == null:
@@ -1616,6 +2211,7 @@ func _configurar_painel_fila_log() -> void:
 			if not placeholder.pressed.is_connected(_on_placeholder_pressionado.bind(indice)):
 				placeholder.pressed.connect(_on_placeholder_pressionado.bind(indice))
 		_btn_placeholders.append(placeholder)
+	_atualizar_visual_botao_log()
 	_slots_fila.clear()
 	for indice: int in 9:
 		var nome_slot: String = "SlotAtivo" if indice == 0 else "Slot" + str(indice)
@@ -1675,7 +2271,13 @@ func _configurar_painel_fila_log() -> void:
 
 
 func _on_toggle_log_pressionado() -> void:
-	definir_log_expandido(not _log_expandido)
+	match _estado_log:
+		EstadoLog.OCULTO:
+			_definir_estado_log(EstadoLog.COMPULSORIO)
+		EstadoLog.COMPULSORIO:
+			_definir_estado_log(EstadoLog.MOLDURA)
+		_:
+			_definir_estado_log(EstadoLog.OCULTO)
 
 func _textura_placeholder_fallback() -> Texture2D:
 	var chave: String = "placeholder_fallback_14x6"
@@ -1766,16 +2368,29 @@ func _textura_silhueta_acao(tipo: String, cor: Color) -> Texture2D:
 	return textura
 
 
-func _atualizar_log_filtrado() -> void:
+func _atualizar_log_filtrado(nova_entrada_id: int = -1, animar_overlay: bool = false) -> void:
 	if not is_instance_valid(_texture_log):
 		return
+	var barra_scroll: VScrollBar = _texture_log.get_v_scroll_bar()
+	var valor_scroll_anterior: float = barra_scroll.value
+	var id_entrada_recente: int = _proximo_id_entrada_log
 	var linhas: Array[String] = []
 	for indice: int in _linhas_log.size():
 		if _filtro_log == "todos" or _categorias_log[indice] == _filtro_log:
 			linhas.append(_linhas_log[indice])
 	_texture_log.text = "\n".join(linhas)
-	if not linhas.is_empty():
+	if nova_entrada_id >= 0 and not linhas.is_empty():
 		_texture_log.scroll_to_line(linhas.size() - 1)
+	else:
+		call_deferred("_restaurar_scroll_log", valor_scroll_anterior, id_entrada_recente)
+	_sincronizar_overlay_log(nova_entrada_id, animar_overlay)
+
+
+func _restaurar_scroll_log(valor: float, id_entrada_recente: int) -> void:
+	if not is_instance_valid(_texture_log) or id_entrada_recente != _proximo_id_entrada_log:
+		return
+	var barra_scroll: VScrollBar = _texture_log.get_v_scroll_bar()
+	barra_scroll.value = minf(valor, barra_scroll.max_value)
 
 
 func _on_filtro_toggled(pressionado: bool, categoria: String) -> void:
@@ -1793,6 +2408,7 @@ func _on_filtro_toggled(pressionado: bool, categoria: String) -> void:
 
 
 func _on_cancelar_fila_pressionado() -> void:
+	registrar_log("Parou todas as ações", "sistema")
 	if is_instance_valid(_player_conectado) and _player_conectado.has_method("cancelar_fila_acoes"):
 		_player_conectado.call("cancelar_fila_acoes")
 	else:

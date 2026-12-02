@@ -24,7 +24,7 @@ window/stretch/mode="canvas_items"
 [editor]
 
 movie_writer/video_quality=0.74
-movie_writer/movie_file="C:/Users/OrlandoMyl/Videos/video_2026-11-29_17-31-40.avi"
+movie_writer/movie_file="C:/Users/OrlandoMyl/Videos/video_2026-12-01_01-24-06.avi"
 movie_writer/disable_vsync=true
 export/convert_text_resources_to_binary=false
 
