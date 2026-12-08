@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://cbxiyhanbalh" path="res://criaturas/dummy_crab.gd" id="1_bbj6b"]
 [ext_resource type="Texture2D" uid="uid://c7rg70xg2uj6h" path="res://criaturas/mob_assets/Hex-Craby.png" id="1_f6lym"]
-[ext_resource type="FontFile" uid="uid://d1l80c8ltqmwa" path="res://Fonts/born2bsporty-fs.otf" id="2_nc3ou"]
+[ext_resource type="FontFile" uid="uid://6owgcui74iob" path="res://Fonts/nokiafc22.ttf" id="2_nc3ou"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_f6lym"]
 radius = 4.0

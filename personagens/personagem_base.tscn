@@ -3,6 +3,8 @@
 [ext_resource type="Script" uid="uid://ewlde8xvotgj" path="res://personagens/personagem_base.gd" id="1_fahbu"]
 [ext_resource type="Texture2D" uid="uid://di84efn4ml25m" path="res://personagens/Weapons/weapons_axe.png" id="2_1rge6"]
 [ext_resource type="Texture2D" uid="uid://b5ym5pn00w5u0" path="res://personagens/cadett/malecadett.png" id="3_ye1a7"]
+[ext_resource type="Script" path="res://sistemas/inventario_jogador.gd" id="4_inventario"]
+[ext_resource type="Script" path="res://sistemas/relogio_acoes.gd" id="5_relogio"]
 
 [node name="PersonagemBase" type="CharacterBody2D" unique_id=1830535615]
 input_pickable = true
@@ -17,3 +19,17 @@ texture = ExtResource("2_1rge6")
 
 [node name="Textura" type="Sprite2D" parent="." unique_id=380071793]
 texture = ExtResource("3_ye1a7")
+
+[node name="CombatGlow" type="Sprite2D" parent="."]
+visible = false
+position = Vector2(0, -17)
+scale = Vector2(2.4, 2.4)
+z_index = -1
+texture_filter = 1
+modulate = Color(1, 0.08, 0.04, 0.25)
+
+[node name="InventarioJogador" type="Node" parent="."]
+script = ExtResource("4_inventario")
+
+[node name="RelogioAcoes" type="Node" parent="."]
+script = ExtResource("5_relogio")

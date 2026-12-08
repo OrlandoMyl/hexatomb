@@ -447,4 +447,3 @@ debug_path_custom_line_width = -0.48
 
 [node name="Camera2D" type="Camera2D" parent="." index="5" unique_id=2011524264]
 y_sort_enabled = true
-zoom = Vector2(1.5, 1.5)

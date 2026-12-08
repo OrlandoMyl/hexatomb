@@ -1,11 +1,14 @@
 extends CharacterBody2D
 
+const FONTE_PIXEL_NOKIA: Font = preload("res://Fonts/nokiafc22.ttf")
+
 # ============================================================
 # 1. CONFIGURAÇÕES EXPORTADAS (AJUSTÁVEIS POR MOB NO INSPETOR)
 # ============================================================
 
 @export_category("Identidade, Vida e XP")
 @export var nome_criatura: String = "Dummy Crabey"
+@export_range(0, 100, 1) var prioridade_combate: int = 0
 @export var vida_maxima: int = 30000
 @export var xp_recompensa: int = 35
 @export var fonte_pixel: Font
@@ -101,8 +104,8 @@ func _ready() -> void:
 		_escala_sprite_base = _sprite.scale
 		_posicao_sprite_base = _sprite.position
 		_flip_h_sprite_base = _sprite.flip_h
-	if fonte_pixel == null and ResourceLoader.exists("res://Fonts/born2bsporty-fs.otf"):
-		fonte_pixel = load("res://Fonts/born2bsporty-fs.otf") as Font
+	if fonte_pixel == null:
+		fonte_pixel = FONTE_PIXEL_NOKIA
 
 	_proximo_ataque_especial = randi_range(4, 5)
 	_criar_interface_vida()
@@ -391,7 +394,7 @@ func _criar_dano_flutuante(dano: int) -> void:
 	if fonte_pixel:
 		label.add_theme_font_override("font", fonte_pixel)
 
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.25))
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 4)
@@ -483,7 +486,7 @@ func _criar_interface_vida() -> void:
 	_label_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if fonte_pixel:
 		_label_nome.add_theme_font_override("font", fonte_pixel)
-	_label_nome.add_theme_font_size_override("font_size", 10)
+	_label_nome.add_theme_font_size_override("font_size", 8)
 	_label_nome.add_theme_color_override("font_color", Color.WHITE)
 	_label_nome.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label_nome.add_theme_constant_override("outline_size", 3)

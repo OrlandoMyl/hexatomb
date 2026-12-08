@@ -1,5 +1,8 @@
 extends CharacterBody2D
 
+const CATALOGO_ITENS := preload("res://sistemas/catalogo_itens.gd")
+const FONTE_PIXEL_NOKIA: Font = preload("res://Fonts/nokiafc22.ttf")
+
 signal acao_lootear_concluida(itens_coletados: Array[String], cadaver: Node2D)
 signal status_alterado(hp_atual: int, hp_max: int, mana_atual: int, mana_max: int, xp_atual: int, xp_prox: int)
 signal dano_causado(quantidade: int, alvo: Node2D, habilidade: String)
@@ -7,6 +10,8 @@ signal dano_recebido(quantidade: int, atacante: Node2D)
 signal cura_realizada(quantidade: int, origem: String)
 signal postura_alterada(postura: int)
 signal panic_button_ativado
+signal combat_mode_changed(active: bool)
+signal tick_de_combate
 
 # ============================================================
 # 1. CONSTANTES, ENUMS, CONFIGURAÇÕES DE ARMAS E ESTADOS
@@ -36,6 +41,7 @@ const DISTANCIA_CLIQUE_ALVO := 32.0
 const DISTANCIA_CLIQUE_PROPRIO := 24.0
 const DISTANCIA_MAGIA_E := 120.0
 const CUSTO_MAGIA_E := 25
+const ICONE_LIGHTBLOW: Texture2D = preload("res://interface/assets/combat_cluster/icon_magia_lightblow.png")
 
 # Meta de 6 níveis (~20 mobs com ~35 XP cada = ~700 XP total):
 # Lv.1->2: 60 | Lv.2->3: 140 | Lv.3->4: 240 | Lv.4->5: 370 | Lv.5->6: 530
@@ -94,7 +100,6 @@ static var _cache_grids: Dictionary = {}
 @export var mana_maxima: int = 250
 @export var xp_proximo: int = 60
 @export var fonte_pixel: Font
-@export_range(0.05, 0.8) var limiar_hp_critico_pocao: float = 0.35
 
 @export_category("Atributos e Status do Personagem")
 @export var forca: int = 10
@@ -115,6 +120,9 @@ static var _cache_grids: Dictionary = {}
 @export var postura_atual: PosturaCombate = PosturaCombate.PERSEGUIR
 @export var tick_do_relogio: float = 0.65
 @export var dano_base: int = 25
+@export_range(0.1, 10.0, 0.1) var duracao_modo_combate: float = 3.0
+@export_range(0, 20, 1) var lightblow_cooldown_ticks: int = 2
+@export_range(0.5, 15.0, 0.5) var janela_prioridade_alvo_manual: float = 5.0
 
 @export_category("Recuperação de Descanso")
 @export_range(0, 1000, 1) var descanso_hp_por_tick: int = 12
@@ -137,6 +145,10 @@ static var _cache_grids: Dictionary = {}
 var vida_atual: int
 var mana_atual: int
 var xp_atual: int = 0
+var modo_combate: bool = false
+var _tempo_modo_combate: float = 0.0
+@onready var _brilho_modo_combate: Sprite2D = get_node_or_null("CombatGlow")
+var _tween_brilho_combate: Tween = null
 
 var _estado: String = ESTADO_IDLE
 var _caminho_pontos_pixels: Array[Vector2] = []
@@ -149,7 +161,15 @@ var _ultima_visao_ok: bool = true
 
 var _linha_caminho: Line2D
 var _tempo_acumulado: float = 0.0
+var _tempo_tick_combate: float = 0.0
+var _tempo_prioridade_alvo_manual: float = 0.0
+var _alvo_prioridade_manual: Node2D = null
 var _alvo_atual: Node2D = null
+var _atalhos_habilidades: Dictionary = {
+	&"slot_1": &"",
+	&"slot_2": &"",
+	&"slot_3": &"",
+}
 
 # UI Flutuante de Loot ao se aproximar de 'dead creature'
 var _cadaver_proximo_ativo: Node2D = null
@@ -165,12 +185,11 @@ var _controle_virtual_direcao: Vector2 = Vector2.ZERO
 var _controle_virtual_magnitude: float = 0.0
 var _descanso_ativo: bool = false
 var _tempo_descanso: float = 0.0
+var _descanso_vida_recuperada: int = 0
+var _descanso_mana_recuperada: int = 0
+var _descanso_log_publicado: bool = false
 var _modulate_original_body: Color = Color.WHITE
 var _tween_tint_descanso: Tween = null
-var _tempo_pocao_paralela: float = 0.0
-var _ultima_contagem_cura_decimos: int = -1
-var _tempo_lightblow_paralela: float = 0.0
-var _ultima_contagem_lightblow_decimos: int = -1
 
 var _lista_de_armas: Array[String] = []
 var _indice_arma_atual: int = 0
@@ -183,6 +202,8 @@ var _barra_vida: ProgressBar
 var _estilo_preenchimento: StyleBoxFlat
 var _label_nome: Label
 var _player_sfx: AudioStreamPlayer2D
+@onready var _inventario_jogador: Node = get_node_or_null("InventarioJogador")
+@onready var _relogio_acoes: Node = get_node_or_null("RelogioAcoes")
 
 # ============================================================
 # 4. INICIALIZAÇÃO E STATUS (HP / MANA / XP)
@@ -192,6 +213,8 @@ func _ready() -> void:
 	input_pickable = true
 	vida_atual = vida_maxima
 	mana_atual = mana_maxima
+	if fonte_pixel == null:
+		fonte_pixel = FONTE_PIXEL_NOKIA
 	xp_proximo = _obter_xp_necessario_para_nivel(nivel)
 	xp_atual = clampi(xp_atual, 0, maxi(1, xp_proximo))
 	add_to_group("player")
@@ -213,6 +236,7 @@ func _ready() -> void:
 		if _body.texture == null:
 			_body.texture = load(CAMINHO_CORPO_BASE)
 		_modulate_original_body = _body.modulate
+		_criar_brilho_modo_combate()
 	else:
 		push_warning("⚠️ [CADETT] Nó 'Textura' (Sprite2D) não encontrado.")
 
@@ -249,7 +273,19 @@ func _ready() -> void:
 	_linha_caminho.texture = ImageTexture.create_from_image(img)
 	_linha_caminho.texture_mode = Line2D.LINE_TEXTURE_TILE
 
-	get_parent().call_deferred("add_child", _linha_caminho)
+	call_deferred("_anexar_marcador_se_ativo", get_parent(), _linha_caminho)
+
+
+func _exit_tree() -> void:
+	_fechar_lista_loot_flutuante()
+	if is_instance_valid(_tween_brilho_combate) and _tween_brilho_combate.is_valid():
+		_tween_brilho_combate.kill()
+	for acao: Dictionary in _fila_acoes:
+		_remover_marcador(acao)
+	_fila_acoes.clear()
+	if is_instance_valid(_linha_caminho) and not _linha_caminho.is_queued_for_deletion():
+		_linha_caminho.queue_free()
+	_linha_caminho = null
 
 
 func _input_event(_viewport: Viewport, event: InputEvent, _shape_idx: int) -> void:
@@ -300,18 +336,84 @@ func acionar_panic_button() -> void:
 	panic_button_ativado.emit()
 
 
-func ativar_descanso() -> void:
+func ativar_descanso() -> bool:
+	if is_in_combat():
+		return false
 	_limpar_fila()
 	limpar_controle_virtual()
 	var deve_descansar: bool = vida_atual > 0 and (vida_atual < vida_maxima or mana_atual < mana_maxima)
 	_definir_descanso_ativo(deve_descansar)
 	_tempo_descanso = 0.0
+	return deve_descansar
+
+
+func is_in_combat() -> bool:
+	return modo_combate
+
+
+func _ativar_modo_combate() -> void:
+	_tempo_modo_combate = maxf(0.1, duracao_modo_combate)
+	if modo_combate:
+		return
+	modo_combate = true
+	combat_mode_changed.emit(true)
+	if is_instance_valid(_brilho_modo_combate):
+		_brilho_modo_combate.visible = true
+		if is_instance_valid(_tween_brilho_combate) and _tween_brilho_combate.is_valid():
+			_tween_brilho_combate.kill()
+		_tween_brilho_combate = create_tween().set_loops()
+		_tween_brilho_combate.tween_property(_brilho_modo_combate, "modulate:a", 0.65, 0.35)
+		_tween_brilho_combate.tween_property(_brilho_modo_combate, "modulate:a", 0.25, 0.35)
+
+
+func _atualizar_modo_combate(delta: float) -> void:
+	if not modo_combate:
+		return
+	_tempo_modo_combate = maxf(0.0, _tempo_modo_combate - delta)
+	if _tempo_modo_combate > 0.0:
+		return
+	modo_combate = false
+	combat_mode_changed.emit(false)
+	if is_instance_valid(_tween_brilho_combate) and _tween_brilho_combate.is_valid():
+		_tween_brilho_combate.kill()
+	_tween_brilho_combate = null
+	if is_instance_valid(_brilho_modo_combate):
+		_brilho_modo_combate.visible = false
+
+
+func _criar_brilho_modo_combate() -> void:
+	if not is_instance_valid(_body):
+		return
+	if not is_instance_valid(_brilho_modo_combate):
+		push_warning("CombatGlow não existe na cena PersonagemBase.")
+		return
+	if _brilho_modo_combate.texture == null:
+		var imagem: Image = Image.create(24, 24, false, Image.FORMAT_RGBA8)
+		for y: int in range(24):
+			for x: int in range(24):
+				var distancia: float = Vector2(x - 11.5, y - 11.5).length() / 11.5
+				var alfa: float = clampf((1.0 - distancia) * 0.34, 0.0, 0.34)
+				imagem.set_pixel(x, y, Color(1.0, 0.08, 0.04, alfa))
+		_brilho_modo_combate.texture = ImageTexture.create_from_image(imagem)
+	_brilho_modo_combate.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_brilho_modo_combate.position = _body.position
+	_brilho_modo_combate.scale = Vector2(2.4, 2.4)
+	_brilho_modo_combate.z_index = -1
+	_brilho_modo_combate.visible = false
+	_brilho_modo_combate.modulate.a = 0.25
 
 
 func _definir_descanso_ativo(ativo: bool) -> void:
 	if _descanso_ativo == ativo:
 		return
+	var estava_descansando: bool = _descanso_ativo
 	_descanso_ativo = ativo
+	if ativo:
+		_descanso_vida_recuperada = 0
+		_descanso_mana_recuperada = 0
+		_descanso_log_publicado = false
+	elif estava_descansando:
+		_atualizar_log_recuperacao_descanso(true)
 	if is_instance_valid(_tween_tint_descanso) and _tween_tint_descanso.is_valid():
 		_tween_tint_descanso.kill()
 	_tween_tint_descanso = null
@@ -328,6 +430,23 @@ func _definir_descanso_ativo(ativo: bool) -> void:
 	_tween_tint_descanso = create_tween().set_loops()
 	_tween_tint_descanso.tween_property(_body, "modulate", tint_descanso, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_tween_tint_descanso.tween_property(_body, "modulate", _modulate_original_body, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _atualizar_log_recuperacao_descanso(finalizar: bool = false) -> void:
+	if not _descanso_log_publicado and (finalizar or (_descanso_vida_recuperada <= 0 and _descanso_mana_recuperada <= 0)):
+		return
+	var mensagem: String
+	if finalizar:
+		mensagem = "Descanso encerrado: recuperou %d de vida e %d de mana" % [_descanso_vida_recuperada, _descanso_mana_recuperada]
+	else:
+		mensagem = "Descansando, já recuperou %d de vida e %d de mana" % [_descanso_vida_recuperada, _descanso_mana_recuperada]
+	var encontrou_interface: bool = false
+	for interface_node: Node in get_tree().get_nodes_in_group("interface"):
+		if not is_instance_valid(interface_node) or not interface_node.has_method("registrar_log_atualizavel"):
+			continue
+		interface_node.call("registrar_log_atualizavel", "descanso_recuperacao", mensagem, "sistema", finalizar)
+		encontrou_interface = true
+	_descanso_log_publicado = encontrou_interface and not finalizar
 
 
 func _processar_recuperacao_descanso(delta: float) -> void:
@@ -353,11 +472,15 @@ func _processar_recuperacao_descanso(delta: float) -> void:
 		vida_atual = mini(vida_maxima, vida_atual + maxi(0, descanso_hp_por_tick))
 		mana_atual = mini(mana_maxima, mana_atual + maxi(0, descanso_mana_por_tick))
 		var vida_recuperada: int = vida_atual - vida_anterior
+		var mana_recuperada: int = mana_atual - mana_anterior
 		if vida_recuperada > 0:
 			cura_realizada.emit(vida_recuperada, "Descanso")
 		if vida_atual != vida_anterior or mana_atual != mana_anterior:
+			_descanso_vida_recuperada += vida_recuperada
+			_descanso_mana_recuperada += mana_recuperada
 			_atualizar_barra_vida()
 			_notificar_status_hud()
+			_atualizar_log_recuperacao_descanso()
 		if vida_atual >= vida_maxima and mana_atual >= mana_maxima:
 			_definir_descanso_ativo(false)
 			_tempo_descanso = 0.0
@@ -402,8 +525,14 @@ func notificar_abate_inimigo(xp_recompensa: int = 35) -> void:
 	ganhar_xp(xp_recompensa)
 
 
-func _executar_lightblow() -> void:
-	_limpar_contagem_lightblow()
+func _executar_lightblow(alvo_especifico: Node2D = null) -> bool:
+	var alvo_magia: Node2D = alvo_especifico
+	if not is_instance_valid(alvo_magia):
+		alvo_magia = _alvo_atual if is_instance_valid(_alvo_atual) else _buscar_inimigo_mais_proximo()
+	if not is_instance_valid(alvo_magia) or not alvo_magia.is_in_group("inimigos"):
+		return false
+	if global_position.distance_to(alvo_magia.global_position) > DISTANCIA_MAGIA_E:
+		return false
 	if not gastar_mana(CUSTO_MAGIA_E):
 		get_tree().call_group(
 			"interface",
@@ -413,30 +542,30 @@ func _executar_lightblow() -> void:
 			"sistema",
 			true
 		)
-		return
+		return false
+	_ativar_modo_combate()
 
 	var dano_magico: int = int(round(float(dano_base) * 1.6)) + (inteligencia * 2)
 	var atingiu_algo: bool = false
 	var dano_aplicado: int = 0
 
-	if is_instance_valid(_alvo_atual) and _alvo_atual.is_in_group("inimigos"):
-		if global_position.distance_to(_alvo_atual.global_position) <= DISTANCIA_MAGIA_E:
-			_olhar_para_ponto(_alvo_atual.global_position)
-			if _alvo_atual.has_method("receber_dano"):
-				_alvo_atual.receber_dano(dano_magico, self)
-				dano_causado.emit(dano_magico, _alvo_atual, "LightBlow")
-				dano_aplicado = dano_magico
-			_criar_particulas_pixel(_alvo_atual.global_position + Vector2(0, -10), 22, Color(0.35, 0.8, 1.0), 1.35)
+	if is_instance_valid(alvo_magia):
+		_olhar_para_ponto(alvo_magia.global_position)
+		if alvo_magia.has_method("receber_dano"):
+			alvo_magia.receber_dano(dano_magico, self)
+			dano_causado.emit(dano_magico, alvo_magia, "LightBlow")
+			dano_aplicado = dano_magico
+			_criar_particulas_pixel(alvo_magia.global_position + Vector2(0, -10), 22, Color(0.35, 0.8, 1.0), 1.35)
 			atingiu_algo = dano_aplicado > 0
 
 	if not atingiu_algo:
 		for inimigo: Node in get_tree().get_nodes_in_group("inimigos"):
 			if inimigo is Node2D and is_instance_valid(inimigo):
-				var alvo_magia: Node2D = inimigo as Node2D
-				if global_position.distance_to(alvo_magia.global_position) <= DISTANCIA_MAGIA_E:
-					if alvo_magia.has_method("receber_dano"):
-						alvo_magia.receber_dano(dano_magico, self)
-						dano_causado.emit(dano_magico, alvo_magia, "LightBlow")
+				var alvo_secundario: Node2D = inimigo as Node2D
+				if global_position.distance_to(alvo_secundario.global_position) <= DISTANCIA_MAGIA_E:
+					if alvo_secundario.has_method("receber_dano"):
+						alvo_secundario.receber_dano(dano_magico, self)
+						dano_causado.emit(dano_magico, alvo_secundario, "LightBlow")
 						dano_aplicado = dano_magico
 					_criar_particulas_pixel(inimigo.global_position + Vector2(0, -10), 18, Color(0.35, 0.8, 1.0), 1.2)
 					if dano_aplicado > 0:
@@ -458,50 +587,113 @@ func _executar_lightblow() -> void:
 		"combate",
 		true
 	)
+	return true
 
 
 func _armar_lightblow() -> void:
-	if _tempo_lightblow_paralela > 0.0:
+	solicitar_habilidade_combate(&"lightblow")
+
+
+func solicitar_ataque_basico() -> void:
+	var alvo: Node2D = obter_alvo_manual_recente()
+	var selecao_manual: bool = is_instance_valid(alvo) and not _alvo_ataque_ja_enfileirado(alvo)
+	if not selecao_manual:
+		alvo = _buscar_inimigo_mais_proximo(true)
+	if not is_instance_valid(alvo):
+		_reportar_acao_combate_bloqueada(&"ataque_basico", "Não há outro alvo disponível para enfileirar.")
 		return
-	if tick_do_relogio <= 0.0:
-		push_warning("LightBlow não armada: tick_do_relogio precisa ser maior que zero.")
+	enfileirar_acao(ACAO_ATACAR, alvo, selecao_manual)
+
+
+func obter_habilidades_combate_disponiveis() -> Array[Dictionary]:
+	return [
+		{
+			"id": &"lightblow",
+			"nome": "LightBlow",
+			"icone": ICONE_LIGHTBLOW,
+			"alcance_maximo": DISTANCIA_MAGIA_E,
+			"custo_mana": CUSTO_MAGIA_E,
+			"cooldown_ticks": lightblow_cooldown_ticks,
+			"callback": Callable(self, "_executar_lightblow"),
+		},
+	]
+
+
+func obter_habilidade_slot(slot_id: StringName) -> StringName:
+	return StringName(_atalhos_habilidades.get(slot_id, ""))
+
+
+func atribuir_habilidade_slot(slot_id: StringName, ability_id: StringName) -> bool:
+	if not _atalhos_habilidades.has(slot_id):
+		push_warning("Slot de habilidade desconhecido: %s" % slot_id)
+		return false
+	if ability_id.is_empty():
+		_atalhos_habilidades[slot_id] = &""
+		return true
+	for habilidade: Dictionary in obter_habilidades_combate_disponiveis():
+		if StringName(habilidade.get("id", "")) == ability_id:
+			_atalhos_habilidades[slot_id] = ability_id
+			return true
+	return false
+
+
+func solicitar_habilidade_combate(acao_id: StringName) -> void:
+	var habilidade: Dictionary = _obter_habilidade_combate(acao_id)
+	if habilidade.is_empty():
+		_reportar_acao_combate_bloqueada(acao_id, "Esta habilidade não está disponível para a classe.")
 		return
-	if mana_atual < CUSTO_MAGIA_E:
-		_criar_texto_flutuante("Sem Mana!", Color(0.45, 0.75, 1.0))
+	if not is_instance_valid(_relogio_acoes) or not _relogio_acoes.has_method("enfileirar_acao_combate"):
+		push_warning("Habilidade não armada: RelogioAcoes não está conectado.")
 		return
+	var custo_mana: int = int(habilidade.get("custo_mana", 0))
+	if mana_atual < custo_mana:
+		_reportar_acao_combate_bloqueada(acao_id, "Mana insuficiente para " + str(habilidade.get("nome", acao_id)) + ".")
+		return
+
+	var alvo: Node2D = obter_alvo_manual_recente()
+	if not is_instance_valid(alvo):
+		alvo = _buscar_inimigo_mais_proximo()
+	if not is_instance_valid(alvo):
+		_reportar_acao_combate_bloqueada(acao_id, str(habilidade.get("nome", acao_id)) + " precisa de um alvo ativo.")
+		return
+
 	_definir_descanso_ativo(false)
 	_tempo_descanso = 0.0
-	_tempo_lightblow_paralela = tick_do_relogio
-	_ultima_contagem_lightblow_decimos = -1
-	get_tree().call_group(
-		"interface",
-		"registrar_log_atualizavel",
-		"conjuracao_lightblow",
-		"[color=#74d8ff]LightBlow em " + String.num(tick_do_relogio, 1) + "s[/color]",
-		"sistema"
-	)
-	_atualizar_contagem_lightblow()
-
-
-func _atualizar_contagem_lightblow() -> void:
-	if _tempo_lightblow_paralela <= 0.0:
-		return
-	var decimos_restantes: int = maxi(0, int(ceil(_tempo_lightblow_paralela * 10.0)))
-	if decimos_restantes == _ultima_contagem_lightblow_decimos:
-		return
-	_ultima_contagem_lightblow_decimos = decimos_restantes
-	var segundos_restantes: float = float(decimos_restantes) / 10.0
-	get_tree().call_group(
-		"interface",
-		"registrar_log_atualizavel",
-		"conjuracao_lightblow",
-		"[color=#74d8ff]LightBlow em " + String.num(segundos_restantes, 1) + "s[/color]",
-		"sistema"
+	var callback: Callable = habilidade.get("callback", Callable())
+	_relogio_acoes.call(
+		"enfileirar_acao_combate",
+		String(acao_id),
+		alvo,
+		float(habilidade.get("alcance_maximo", 0.0)),
+		callback.bind(alvo),
+		int(habilidade.get("cooldown_ticks", 0))
 	)
 
 
-func _limpar_contagem_lightblow() -> void:
-	_ultima_contagem_lightblow_decimos = -1
+func _obter_habilidade_combate(ability_id: StringName) -> Dictionary:
+	for habilidade: Dictionary in obter_habilidades_combate_disponiveis():
+		if StringName(habilidade.get("id", "")) == ability_id:
+			return habilidade
+	return {}
+
+
+func obter_alvo_manual_recente() -> Node2D:
+	if (
+		_tempo_prioridade_alvo_manual <= 0.0
+		or not is_instance_valid(_alvo_prioridade_manual)
+		or _alvo_prioridade_manual.is_queued_for_deletion()
+		or not _alvo_prioridade_manual.is_inside_tree()
+		or not _alvo_prioridade_manual.is_in_group("inimigos")
+	):
+		_alvo_prioridade_manual = null
+		return null
+	return _alvo_prioridade_manual
+
+
+func _reportar_acao_combate_bloqueada(acao_id: StringName, mensagem: String) -> void:
+	if is_instance_valid(_relogio_acoes) and _relogio_acoes.has_method("notificar_estado_combate"):
+		_relogio_acoes.call("notificar_estado_combate", String(acao_id), "rejected", 0.0, mensagem)
+	get_tree().call_group("interface", "registrar_log", mensagem, "combate")
 
 # ============================================================
 # 5. INPUT E FILA PRIORITÁRIA DE CURA (COM ANTECIPAÇÃO)
@@ -517,6 +709,14 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
+	if event.is_action_pressed("usar_pocao"):
+		_enfileirar_pocao_prioritaria()
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if get_viewport().is_input_handled():
+		return
 	if event is InputEventMouseButton and event.is_pressed():
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			if not _mouse_sobre_popup_hud():
@@ -527,16 +727,20 @@ func _input(event: InputEvent) -> void:
 				_trocar_arma(-1)
 				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if _clique_sobre_hud(event.position):
+				get_viewport().set_input_as_handled()
+				return
 			if _tentar_clicar_item_loot_flutuante(event):
 				get_viewport().set_input_as_handled()
 				return
-			if _clique_sobre_hud(event.position):
-				return
 			_processar_clique_esquerdo(get_global_mouse_position())
 			get_viewport().set_input_as_handled()
-
-	if event.is_action_pressed("usar_pocao"):
-		_enfileirar_pocao_prioritaria()
+	elif event is InputEventScreenTouch and event.pressed:
+		if _clique_sobre_hud(event.position):
+			get_viewport().set_input_as_handled()
+			return
+		var posicao_mundo: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * event.position
+		_processar_clique_esquerdo(posicao_mundo)
 		get_viewport().set_input_as_handled()
 
 
@@ -545,66 +749,12 @@ func _enfileirar_pocao_prioritaria() -> void:
 		print("🧪 Vida já está cheia!")
 		return
 
-	if _tempo_pocao_paralela > 0.0:
+	if not is_instance_valid(_relogio_acoes) or not _relogio_acoes.has_method("enfileirar_acao_item"):
+		push_warning("Poção não enfileirada: RelogioAcoes não está conectado.")
 		return
 	_definir_descanso_ativo(false)
 	_tempo_descanso = 0.0
-	var esta_critico: bool = float(vida_atual) <= (float(vida_maxima) * limiar_hp_critico_pocao)
-	_tempo_pocao_paralela = tick_do_relogio * (0.75 if esta_critico else 1.0)
-	_ultima_contagem_cura_decimos = -1
-	_atualizar_contagem_cura()
-
-
-func _executar_cura_da_fila() -> void:
-	if vida_atual >= vida_maxima:
-		get_tree().call_group(
-			"interface",
-			"registrar_log_atualizavel",
-			"acao_cura_pocao",
-			"[color=#9aa5b4]Cura não foi necessária: HP já cheio.[/color]",
-			"sistema",
-			true
-		)
-		return
-
-	var percentual_cura: float = randf_range(0.30, 0.40)
-	var valor_planejado: int = int(round(float(vida_maxima) * percentual_cura))
-	var vida_antes: int = vida_atual
-	vida_atual = mini(vida_maxima, vida_atual + valor_planejado)
-	var valor_curado: int = vida_atual - vida_antes
-	_atualizar_barra_vida()
-	_notificar_status_hud()
-	cura_realizada.emit(valor_curado, "Poção")
-	get_tree().call_group(
-		"interface",
-		"registrar_log_atualizavel",
-		"acao_cura_pocao",
-		"[color=#8fe8a0]Você recuperou " + str(valor_curado) + " HP.[/color]",
-		"sistema",
-		true
-	)
-
-	print("🧪 Poção aplicada na fila! Recuperou +", valor_curado, " HP (", int(percentual_cura * 100), "%)")
-
-	_tocar_sfx(som_pocao, 1.05)
-	_criar_texto_flutuante("+" + str(valor_curado), Color(0.2, 1.0, 0.4))
-	_criar_particulas_pixel(global_position + Vector2(0, -12), 14, Color(0.2, 1.0, 0.45), 1.0)
-
-
-func _atualizar_contagem_cura() -> void:
-	if _tempo_pocao_paralela <= 0.0:
-		return
-	var decimos_restantes: int = maxi(0, int(ceil(_tempo_pocao_paralela * 10.0)))
-	if decimos_restantes == _ultima_contagem_cura_decimos:
-		return
-	_ultima_contagem_cura_decimos = decimos_restantes
-	get_tree().call_group(
-		"interface",
-		"registrar_log_atualizavel",
-		"acao_cura_pocao",
-		"[color=#8fe8a0]Curando em ..." + String.num(float(decimos_restantes) / 10.0, 1) + "s[/color]",
-		"sistema"
-	)
+	_relogio_acoes.call("enfileirar_acao_item", "health_potion", "consume")
 
 
 # ============================================================
@@ -612,19 +762,10 @@ func _atualizar_contagem_cura() -> void:
 # ============================================================
 
 func _physics_process(delta: float) -> void:
+	_atualizar_modo_combate(delta)
 	_timer_visao = maxf(0.0, _timer_visao - delta)
-	if _tempo_pocao_paralela > 0.0:
-		_tempo_pocao_paralela = maxf(0.0, _tempo_pocao_paralela - delta)
-		if _tempo_pocao_paralela == 0.0:
-			_executar_cura_da_fila()
-		else:
-			_atualizar_contagem_cura()
-	if _tempo_lightblow_paralela > 0.0:
-		_tempo_lightblow_paralela = maxf(0.0, _tempo_lightblow_paralela - delta)
-		if _tempo_lightblow_paralela == 0.0:
-			_executar_lightblow()
-		else:
-			_atualizar_contagem_lightblow()
+	_tempo_prioridade_alvo_manual = maxf(0.0, _tempo_prioridade_alvo_manual - delta)
+	var pulsos_combate: int = _avancar_relogio_combate(delta)
 
 	var direcao_input: Vector2 = Input.get_vector("mover_esquerda", "mover_direita", "mover_cima", "mover_baixo")
 	if direcao_input == Vector2.ZERO and _controle_virtual_magnitude > 0.0:
@@ -685,14 +826,26 @@ func _physics_process(delta: float) -> void:
 		ESTADO_MOVENDO:
 			_processar_navegacao()
 		ESTADO_PERSEGUINDO:
-			_processar_perseguicao(delta)
+			_processar_perseguicao(delta, pulsos_combate)
 		ESTADO_LOOTEANDO:
 			_processar_lootear(delta)
 		ESTADO_IDLE:
-			_processar_fila_idle(delta)
+			_processar_fila_idle(pulsos_combate)
 
 	_atualizar_proximidade_cadaver()
 	_sincronizar_weapon_com_corpo()
+
+
+func _avancar_relogio_combate(delta: float) -> int:
+	var intervalo: float = maxf(0.05, tick_do_relogio)
+	_tempo_tick_combate += delta
+	var pulsos: int = 0
+	while _tempo_tick_combate >= intervalo:
+		_tempo_tick_combate -= intervalo
+		pulsos += 1
+		tick_de_combate.emit()
+	return pulsos
+
 
 # ============================================================
 # 7. NAVEGAÇÃO SUAVE E AÇÃO LOOTEAR
@@ -732,7 +885,12 @@ func _concluir_movimento() -> void:
 
 
 func _processar_lootear(delta: float) -> void:
-	if not is_instance_valid(_alvo_atual) or not _alvo_atual.is_in_group("lootavel"):
+	if not is_instance_valid(_alvo_atual) or _alvo_atual.is_queued_for_deletion() or not _alvo_atual.is_inside_tree() or not _alvo_atual.is_in_group("lootavel"):
+		_avancar_fila()
+		return
+
+	if not _alvo_atual.has_method("obter_itens_loot") or not _alvo_atual.has_method("lootear_item"):
+		push_warning("Alvo lootável sem obter_itens_loot() ou lootear_item(); ação cancelada com segurança.")
 		_avancar_fila()
 		return
 
@@ -749,16 +907,77 @@ func _processar_lootear(delta: float) -> void:
 		_tratar_animacao_movimento(false)
 		_olhar_para_ponto(pos_corpo)
 
-		if _alvo_atual.has_method("lootear_tudo"):
-			var coletados: Array[String] = _alvo_atual.lootear_tudo(self)
-			if not coletados.is_empty():
-				_efeito_explosao_ouro(pos_corpo + Vector2(0, -10))
-				_criar_texto_flutuante("Lootear +" + str(coletados.size()), Color(1.0, 0.85, 0.15))
-				acao_lootear_concluida.emit(coletados, _alvo_atual)
+		var cadaver_coletado: Node2D = _alvo_atual
+		var itens_disponiveis: Array[String] = cadaver_coletado.call("obter_itens_loot")
+		var coletados: Array[String] = []
+		for nome_item: String in itens_disponiveis:
+			if not is_instance_valid(cadaver_coletado) or cadaver_coletado.is_queued_for_deletion() or not cadaver_coletado.is_inside_tree():
+				break
+			var resultado_adicao: Dictionary = _tentar_adicionar_loot(nome_item)
+			if not bool(resultado_adicao.get("ok", false)):
+				continue
+			var itens_restantes: Array[String] = cadaver_coletado.call("obter_itens_loot")
+			var indice_item: int = itens_restantes.find(nome_item)
+			if indice_item < 0:
+				_reverter_adicao_loot(str(resultado_adicao.get("item_id", "")), "Loot mudou durante a coleta.")
+				continue
+			var coletado: String = cadaver_coletado.call("lootear_item", indice_item, self)
+			if coletado.is_empty():
+				_reverter_adicao_loot(str(resultado_adicao.get("item_id", "")), "O container rejeitou a coleta.")
+				continue
+			coletados.append(coletado)
+
+		if not coletados.is_empty():
+			_efeito_explosao_ouro(pos_corpo + Vector2(0, -10))
+			_criar_texto_flutuante("Lootear +" + str(coletados.size()), Color(1.0, 0.85, 0.15))
+			if is_instance_valid(cadaver_coletado):
+				acao_lootear_concluida.emit(coletados, cadaver_coletado)
 		_fechar_lista_loot_flutuante()
 		_avancar_fila()
 	else:
 		_mover_ate_posicao(delta, pos_corpo)
+
+
+func _tentar_adicionar_loot(nome_item: String) -> Dictionary:
+	if not is_instance_valid(_inventario_jogador) or not _inventario_jogador.has_method("tentar_adicionar_drop"):
+		push_warning("Loot não coletado: InventarioJogador não está conectado.")
+		return {"ok": false, "item_id": ""}
+	var resultado: Dictionary = _inventario_jogador.call("tentar_adicionar_drop", nome_item)
+	if bool(resultado.get("ok", false)):
+		if bool(resultado.get("overloaded", false)):
+			get_tree().call_group("interface", "registrar_log", "Carga acima da CAP: movimentos mais lentos.", "sistema")
+		return resultado
+
+	var item_id: String = str(resultado.get("item_id", ""))
+	var motivo: String = str(resultado.get("reason", ""))
+	if not item_id.is_empty() and motivo.contains("Sem espaço"):
+		_notificar_mochila_cheia(item_id)
+	return resultado
+
+
+func _reverter_adicao_loot(item_id: String, motivo: String) -> void:
+	if not is_instance_valid(_inventario_jogador) or not _inventario_jogador.has_method("remover_item_sem_drop"):
+		push_error(motivo + " InventarioJogador indisponível para reverter a tentativa.")
+		return
+	if not bool(_inventario_jogador.call("remover_item_sem_drop", item_id)):
+		push_error(motivo + " Não foi possível remover do inventário o item ainda presente no container.")
+		return
+	push_warning(motivo + " Adição ao inventário revertida; o container pode precisar de inspeção.")
+
+
+func _notificar_mochila_cheia(item_id: String) -> void:
+	var item_data: Dictionary = CATALOGO_ITENS.obter_item(item_id)
+	if item_data.is_empty():
+		push_warning("Não foi possível notificar mochila cheia: item ausente do catálogo.")
+		return
+	item_data["icon"] = CATALOGO_ITENS.criar_icone(item_id, true)
+	var encontrou_hud: bool = false
+	for interface: Node in get_tree().get_nodes_in_group("interface"):
+		if is_instance_valid(interface) and not interface.is_queued_for_deletion() and interface.is_inside_tree() and interface.has_method("notify_full_backpack_dropped"):
+			interface.call("notify_full_backpack_dropped", item_data)
+			encontrou_hud = true
+	if not encontrou_hud:
+		push_warning("Mochila sem espaço para " + str(item_data.get("name", item_id)) + "; nenhum HUD recebeu o alerta.")
 
 
 func _efeito_explosao_ouro(pos_mundo: Vector2) -> void:
@@ -772,11 +991,15 @@ func _atualizar_proximidade_cadaver() -> void:
 		return
 
 	var cadaver_perto: Node2D = _buscar_cadaver_proximo()
-	if not is_instance_valid(cadaver_perto):
+	if not is_instance_valid(cadaver_perto) or cadaver_perto.is_queued_for_deletion() or not cadaver_perto.is_inside_tree():
 		_fechar_lista_loot_flutuante()
 		return
 
-	var itens_atuais: Array[String] = cadaver_perto.obter_itens_loot() if cadaver_perto.has_method("obter_itens_loot") else []
+	if not cadaver_perto.has_method("obter_itens_loot"):
+		push_warning("Cadáver lootável sem obter_itens_loot(); lista flutuante não será criada.")
+		_fechar_lista_loot_flutuante()
+		return
+	var itens_atuais: Array[String] = cadaver_perto.obter_itens_loot()
 	var assinatura: String = str(cadaver_perto.get_instance_id()) + ":" + "|".join(itens_atuais)
 
 	if cadaver_perto != _cadaver_proximo_ativo or not is_instance_valid(_container_loot_flutuante) or assinatura != _assinatura_loot_ativa:
@@ -791,7 +1014,7 @@ func _buscar_cadaver_proximo() -> Node2D:
 	var menor_dist: float = raio_deteccao
 
 	for corpo: Node in get_tree().get_nodes_in_group("lootavel"):
-		if corpo is Node2D and is_instance_valid(corpo):
+		if corpo is Node2D and is_instance_valid(corpo) and not corpo.is_queued_for_deletion() and corpo.is_inside_tree():
 			if corpo.has_method("tem_loot_disponivel") and corpo.tem_loot_disponivel():
 				var d: float = global_position.distance_to(corpo.global_position)
 				if d <= menor_dist:
@@ -802,7 +1025,7 @@ func _buscar_cadaver_proximo() -> Node2D:
 		return mais_proximo
 
 	for inimigo: Node in get_tree().get_nodes_in_group("inimigos"):
-		if inimigo is Node2D and is_instance_valid(inimigo):
+		if inimigo is Node2D and is_instance_valid(inimigo) and not inimigo.is_queued_for_deletion() and inimigo.is_inside_tree():
 			if inimigo.has_method("eh_cadaver_ativo") and inimigo.eh_cadaver_ativo():
 				var d: float = global_position.distance_to(inimigo.global_position)
 				if d <= menor_dist:
@@ -829,7 +1052,13 @@ func _criar_estilo_botao_loot(cor_fundo: Color, cor_borda: Color) -> StyleBoxFla
 
 func _abrir_lista_loot_flutuante(cadaver: Node2D, itens: Array[String], assinatura: String) -> void:
 	_fechar_lista_loot_flutuante()
-	if not is_instance_valid(cadaver):
+	if not is_instance_valid(cadaver) or cadaver.is_queued_for_deletion() or not cadaver.is_inside_tree():
+		return
+	if itens.is_empty():
+		return
+	var pai_ui: Node = get_parent()
+	if not is_instance_valid(pai_ui) or pai_ui.is_queued_for_deletion() or not pai_ui.is_inside_tree():
+		push_warning("Loot flutuante não criado: o nó pai do jogador não está ativo na árvore.")
 		return
 
 	_cadaver_proximo_ativo = cadaver
@@ -849,7 +1078,7 @@ func _abrir_lista_loot_flutuante(cadaver: Node2D, itens: Array[String], assinatu
 		lbl_vazio.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if fonte_pixel:
 			lbl_vazio.add_theme_font_override("font", fonte_pixel)
-		lbl_vazio.add_theme_font_size_override("font_size", 10)
+		lbl_vazio.add_theme_font_size_override("font_size", 8)
 		lbl_vazio.add_theme_color_override("font_color", Color(0.65, 0.65, 0.7))
 		lbl_vazio.add_theme_color_override("font_outline_color", Color.BLACK)
 		lbl_vazio.add_theme_constant_override("outline_size", 3)
@@ -869,15 +1098,13 @@ func _abrir_lista_loot_flutuante(cadaver: Node2D, itens: Array[String], assinatu
 			btn.add_theme_stylebox_override("focus", estilo_normal)
 			if fonte_pixel:
 				btn.add_theme_font_override("font", fonte_pixel)
-			btn.add_theme_font_size_override("font_size", 11)
+			btn.add_theme_font_size_override("font_size", 8)
 			btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
 			btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.88))
 			btn.add_theme_color_override("font_outline_color", Color.BLACK)
 			btn.add_theme_constant_override("outline_size", 3)
 
-			btn.pressed.connect(func() -> void:
-				_lootear_item_especifico(cadaver, nome_item)
-			)
+			btn.pressed.connect(_on_loot_button_pressed.bind(cadaver, nome_item))
 
 			_container_loot_flutuante.add_child(btn)
 			_botoes_loot_ativos.append({
@@ -886,16 +1113,25 @@ func _abrir_lista_loot_flutuante(cadaver: Node2D, itens: Array[String], assinatu
 				"cadaver": cadaver
 			})
 
-	get_parent().add_child(_container_loot_flutuante)
+	pai_ui.add_child(_container_loot_flutuante)
 	_posicionar_lista_loot_flutuante(cadaver)
 
 
 func _posicionar_lista_loot_flutuante(cadaver: Node2D) -> void:
-	if not is_instance_valid(_container_loot_flutuante) or not is_instance_valid(cadaver):
+	if not is_instance_valid(_container_loot_flutuante) or _container_loot_flutuante.is_queued_for_deletion() or not _container_loot_flutuante.is_inside_tree():
+		return
+	if not is_instance_valid(cadaver) or cadaver.is_queued_for_deletion() or not cadaver.is_inside_tree():
 		return
 	var qtd_itens: int = maxi(1, _container_loot_flutuante.get_child_count())
 	var altura_lista: float = float(qtd_itens) * 20.0
 	_container_loot_flutuante.global_position = (cadaver.global_position + Vector2(-46.0, -46.0 - altura_lista)).round()
+
+
+func _on_loot_button_pressed(cadaver: Node2D, nome_item: String) -> void:
+	if not is_instance_valid(cadaver) or cadaver.is_queued_for_deletion() or not cadaver.is_inside_tree():
+		_fechar_lista_loot_flutuante()
+		return
+	Callable(self, "_lootear_item_especifico").call_deferred(cadaver, nome_item)
 
 
 func _tentar_clicar_item_loot_flutuante(event: InputEventMouseButton) -> bool:
@@ -907,21 +1143,28 @@ func _tentar_clicar_item_loot_flutuante(event: InputEventMouseButton) -> bool:
 
 	for entrada: Dictionary in _botoes_loot_ativos:
 		var btn: Variant = entrada.get("botao", null)
-		if btn is Button and is_instance_valid(btn) and btn.visible:
+		if is_instance_valid(btn) and btn is Button and not btn.is_queued_for_deletion() and btn.is_inside_tree() and btn.visible:
 			var rect: Rect2 = btn.get_global_rect()
 			var rect_expandido: Rect2 = rect.grow(3.0)
 			if rect_expandido.has_point(mouse_tela) or rect_expandido.has_point(mouse_mundo):
 				var cadaver_ref: Variant = entrada.get("cadaver", _cadaver_proximo_ativo)
 				var item_nome: String = str(entrada.get("item", ""))
-				if cadaver_ref is Node2D and is_instance_valid(cadaver_ref):
-					_lootear_item_especifico(cadaver_ref, item_nome)
+				if is_instance_valid(cadaver_ref) and cadaver_ref is Node2D and not cadaver_ref.is_queued_for_deletion() and cadaver_ref.is_inside_tree():
+					Callable(self, "_lootear_item_especifico").call_deferred(cadaver_ref, item_nome)
 				return true
 
 	return false
 
 
 func _lootear_item_especifico(cadaver: Node2D, nome_item: String) -> void:
-	if not is_instance_valid(cadaver) or not cadaver.has_method("obter_itens_loot"):
+	if not is_instance_valid(cadaver) or cadaver.is_queued_for_deletion() or not cadaver.is_inside_tree():
+		_fechar_lista_loot_flutuante()
+		return
+	if global_position.distance_to(cadaver.global_position) > DISTANCIA_LOOT + 14.0:
+		_atualizar_proximidade_cadaver()
+		return
+	if not cadaver.has_method("obter_itens_loot") or not cadaver.has_method("lootear_item"):
+		push_warning("Drop ignorado: cadáver sem obter_itens_loot() ou lootear_item().")
 		_fechar_lista_loot_flutuante()
 		return
 
@@ -931,14 +1174,28 @@ func _lootear_item_especifico(cadaver: Node2D, nome_item: String) -> void:
 		_atualizar_proximidade_cadaver()
 		return
 
-	if cadaver.has_method("lootear_item"):
-		var coletado: String = cadaver.lootear_item(idx, self)
-		if coletado != "":
-			_efeito_explosao_ouro(cadaver.global_position + Vector2(0, -10))
-			_criar_texto_flutuante(coletado, Color(1.0, 0.85, 0.15))
+	var resultado_adicao: Dictionary = _tentar_adicionar_loot(nome_item)
+	if not bool(resultado_adicao.get("ok", false)):
+		return
+
+	var pos_cadaver: Vector2 = cadaver.global_position
+	var coletado: String = cadaver.lootear_item(idx, self)
+	if coletado.is_empty():
+		_reverter_adicao_loot(str(resultado_adicao.get("item_id", "")), "O container rejeitou a coleta.")
+		return
+	if coletado != "":
+		_efeito_explosao_ouro(pos_cadaver + Vector2(0, -10))
+		_criar_texto_flutuante(coletado, Color(1.0, 0.85, 0.15))
+		if is_instance_valid(cadaver):
 			acao_lootear_concluida.emit([coletado], cadaver)
 
-	var restantes: Array[String] = cadaver.obter_itens_loot() if cadaver.has_method("obter_itens_loot") else []
+	if not is_instance_valid(cadaver) or cadaver.is_queued_for_deletion() or not cadaver.is_inside_tree():
+		_fechar_lista_loot_flutuante()
+		return
+	var restantes: Array[String] = cadaver.obter_itens_loot()
+	if restantes.is_empty():
+		_fechar_lista_loot_flutuante()
+		return
 	var assinatura_nova: String = str(cadaver.get_instance_id()) + ":" + "|".join(restantes)
 	_abrir_lista_loot_flutuante(cadaver, restantes, assinatura_nova)
 
@@ -947,16 +1204,19 @@ func _fechar_lista_loot_flutuante() -> void:
 	_cadaver_proximo_ativo = null
 	_assinatura_loot_ativa = ""
 	_botoes_loot_ativos.clear()
-	if is_instance_valid(_container_loot_flutuante):
-		_container_loot_flutuante.queue_free()
+	var container: VBoxContainer = _container_loot_flutuante
 	_container_loot_flutuante = null
+	if not is_instance_valid(container) or container.is_queued_for_deletion():
+		return
+	container.visible = false
+	container.queue_free()
 
 # ============================================================
 # 8. PERSEGUIÇÃO INSISTENTE E COMBATE
 # ============================================================
 
-func _processar_perseguicao(delta: float) -> void:
-	if not is_instance_valid(_alvo_atual) or not _alvo_atual.is_in_group("inimigos"):
+func _processar_perseguicao(delta: float, pulsos_combate: int) -> void:
+	if not is_instance_valid(_alvo_atual) or _alvo_atual.is_queued_for_deletion() or not _alvo_atual.is_inside_tree() or not _alvo_atual.is_in_group("inimigos"):
 		_em_postura_batalha = false
 		_alvo_atual = null
 		_caminho_pontos_pixels.clear()
@@ -1008,14 +1268,13 @@ func _processar_perseguicao(delta: float) -> void:
 		_olhar_para_ponto(pos_alvo)
 		_tratar_animacao_movimento(false, true)
 
-		_tempo_acumulado += delta
-		if _tempo_acumulado >= tick_do_relogio:
+		if pulsos_combate > 0:
 			_tempo_acumulado = 0.0
-			_executar_ataque_visual()
+			for _pulso: int in range(pulsos_combate):
+				_executar_ataque_visual()
 		return
 
 	_em_postura_batalha = false
-	_tempo_acumulado = minf(_tempo_acumulado + delta, tick_do_relogio)
 
 	if postura_atual == PosturaCombate.PERSEGUIR:
 		_mover_ate_posicao(delta, pos_alvo)
@@ -1072,7 +1331,7 @@ func _mover_ate_posicao(delta: float, destino: Vector2) -> void:
 # 9. EXECUÇÃO DA FILA EMPILHÁVEL
 # ============================================================
 
-func _processar_fila_idle(delta: float) -> void:
+func _processar_fila_idle(pulsos_combate: int) -> void:
 	velocity = Vector2.ZERO
 	move_and_slide()
 	_tratar_animacao_movimento(false)
@@ -1080,11 +1339,24 @@ func _processar_fila_idle(delta: float) -> void:
 	if _fila_acoes.is_empty():
 		_tempo_acumulado = 0.0
 		return
+	if pulsos_combate <= 0:
+		return
 
-	_tempo_acumulado += delta
-	if _tempo_acumulado >= tick_do_relogio:
+	_tempo_acumulado += maxf(0.05, tick_do_relogio) * float(pulsos_combate)
+	var tipo_proxima_acao: String = str(_fila_acoes[0].get("tipo", ""))
+	if _tempo_acumulado >= _obter_intervalo_tick(tipo_proxima_acao):
 		_tempo_acumulado = 0.0
 		_executar_proximo_comando()
+
+
+func _obter_intervalo_tick(tipo_acao: String) -> float:
+	var intervalo: float = maxf(0.05, tick_do_relogio)
+	if tipo_acao != ACAO_MOVER or not is_instance_valid(_inventario_jogador) or not _inventario_jogador.has_method("obter_razao_carga"):
+		return intervalo
+	var razao_carga: float = float(_inventario_jogador.call("obter_razao_carga"))
+	if razao_carga <= 1.0:
+		return intervalo
+	return intervalo * minf(1.75, 1.0 + (razao_carga - 1.0) * 0.5)
 
 
 func _executar_proximo_comando() -> void:
@@ -1094,24 +1366,25 @@ func _executar_proximo_comando() -> void:
 
 	match acao.get("tipo", ""):
 		ACAO_ATACAR:
-			var alvo_especifico: Node2D = acao.get("alvo", null)
-			if is_instance_valid(alvo_especifico) and alvo_especifico.is_in_group("inimigos"):
-				_alvo_atual = alvo_especifico
+			var alvo_especifico: Variant = acao.get("alvo", null)
+			if is_instance_valid(alvo_especifico) and not (alvo_especifico as Node).is_queued_for_deletion() and (alvo_especifico as Node).is_inside_tree() and (alvo_especifico as Node).is_in_group("inimigos"):
+				_alvo_atual = alvo_especifico as Node2D
 			else:
-				_alvo_atual = _buscar_inimigo_mais_proximo()
+				_alvo_atual = _buscar_inimigo_mais_proximo(true)
+				if is_instance_valid(_alvo_atual):
+					acao["alvo"] = _alvo_atual
+					_atualizar_marcadores_fila()
 
 			if is_instance_valid(_alvo_atual):
 				_estado = ESTADO_PERSEGUINDO
-				_tempo_acumulado = tick_do_relogio
-				_criar_marcador_alvo(acao, Color(1.0, 0.15, 0.15, 0.6))
+				_tempo_acumulado = 0.0
 			else:
 				_avancar_fila()
 		ACAO_LOOTEAR:
-			var corpo_alvo: Node2D = acao.get("alvo", null)
-			if is_instance_valid(corpo_alvo) and corpo_alvo.is_in_group("lootavel"):
-				_alvo_atual = corpo_alvo
+			var corpo_alvo: Variant = acao.get("alvo", null)
+			if is_instance_valid(corpo_alvo) and not (corpo_alvo as Node).is_queued_for_deletion() and (corpo_alvo as Node).is_inside_tree() and (corpo_alvo as Node).is_in_group("lootavel"):
+				_alvo_atual = corpo_alvo as Node2D
 				_estado = ESTADO_LOOTEANDO
-				_criar_marcador_alvo(acao, Color(1.0, 0.85, 0.1, 0.7))
 			else:
 				_avancar_fila()
 		ACAO_MOVER:
@@ -1131,6 +1404,7 @@ func _executar_proximo_comando() -> void:
 func _executar_ataque_visual() -> void:
 	if not is_instance_valid(_alvo_atual):
 		return
+	_ativar_modo_combate()
 
 	_olhar_para_ponto(_alvo_atual.global_position)
 	_aplicar_textura_corpo_base()
@@ -1164,6 +1438,9 @@ func _executar_ataque_visual() -> void:
 
 
 func receber_dano(quantidade: int, atacante: Node2D = null) -> void:
+	if quantidade <= 0:
+		return
+	_ativar_modo_combate()
 	_definir_descanso_ativo(false)
 	_tempo_descanso = 0.0
 	vida_atual = maxi(0, vida_atual - quantidade)
@@ -1172,7 +1449,7 @@ func receber_dano(quantidade: int, atacante: Node2D = null) -> void:
 	dano_recebido.emit(quantidade, atacante)
 
 	if _estado == ESTADO_IDLE and _fila_acoes.is_empty() and is_instance_valid(atacante):
-		enfileirar_acao(ACAO_ATACAR, atacante)
+		enfileirar_acao(ACAO_ATACAR, atacante, false)
 
 	if is_instance_valid(_animador) and _animador.has_animation("damage_death"):
 		var anim_atual: String = _animador.current_animation
@@ -1228,10 +1505,13 @@ func _ao_terminar_animacao(nome: String) -> void:
 # 11. GERENCIAMENTO DA FILA EMPILHÁVEL
 # ============================================================
 
-func enfileirar_acao(tipo: String, alvo: Node2D = null) -> void:
+func enfileirar_acao(tipo: String, alvo: Node2D = null, selecao_manual: bool = true) -> void:
 	if tipo == ACAO_ATACAR or tipo == ACAO_LOOTEAR:
 		if not is_instance_valid(alvo):
 			return
+		if tipo == ACAO_ATACAR and selecao_manual:
+			_alvo_prioridade_manual = alvo
+			_tempo_prioridade_alvo_manual = janela_prioridade_alvo_manual
 		if not _fila_acoes.is_empty():
 			var ultima: Dictionary = _fila_acoes.back()
 			if ultima.get("tipo") == tipo and ultima.get("alvo") == alvo:
@@ -1241,9 +1521,7 @@ func enfileirar_acao(tipo: String, alvo: Node2D = null) -> void:
 		_tempo_descanso = 0.0
 		var nova_acao: Dictionary = {"tipo": tipo, "alvo": alvo}
 		_fila_acoes.append(nova_acao)
-
-		var cor_marcador: Color = Color(1.0, 0.15, 0.15, 0.55) if tipo == ACAO_ATACAR else Color(1.0, 0.85, 0.1, 0.65)
-		_criar_marcador_alvo(nova_acao, cor_marcador)
+		_atualizar_marcadores_fila()
 
 		if _estado == ESTADO_IDLE and _fila_acoes.size() == 1:
 			_executar_proximo_comando()
@@ -1256,6 +1534,21 @@ func _avancar_fila() -> void:
 		_remover_marcador(_fila_acoes[0])
 		_fila_acoes.pop_front()
 
+	for indice: int in range(_fila_acoes.size() - 1, -1, -1):
+		var acao_pendente: Dictionary = _fila_acoes[indice]
+		var tipo_pendente: String = str(acao_pendente.get("tipo", ""))
+		if tipo_pendente in [ACAO_ATACAR, ACAO_LOOTEAR]:
+			var alvo_pendente: Variant = acao_pendente.get("alvo", null)
+			if not is_instance_valid(alvo_pendente):
+				_remover_marcador(acao_pendente)
+				_fila_acoes.remove_at(indice)
+				continue
+			var alvo_no: Node = alvo_pendente as Node
+			if alvo_no.is_queued_for_deletion() or not alvo_no.is_inside_tree():
+				_remover_marcador(acao_pendente)
+				_fila_acoes.remove_at(indice)
+	_atualizar_marcadores_fila()
+
 	_em_postura_batalha = false
 	_estado = ESTADO_IDLE
 	_alvo_atual = null
@@ -1267,6 +1560,9 @@ func _avancar_fila() -> void:
 	get_tree().call_group("interface", "atualizar_fila", _fila_acoes)
 
 	if not _fila_acoes.is_empty():
+		var proxima_acao: String = str(_fila_acoes[0].get("tipo", ""))
+		if proxima_acao == ACAO_MOVER and _obter_intervalo_tick(proxima_acao) > maxf(0.05, tick_do_relogio):
+			return
 		_executar_proximo_comando()
 
 
@@ -1306,7 +1602,7 @@ func _processar_clique_esquerdo(posicao_mundo: Vector2) -> void:
 	# 1. Prioridade: inimigo
 	var inimigos: Array[Node] = get_tree().get_nodes_in_group("inimigos")
 	for inimigo: Node in inimigos:
-		if inimigo is Node2D and is_instance_valid(inimigo):
+		if is_instance_valid(inimigo) and inimigo is Node2D and not inimigo.is_queued_for_deletion() and inimigo.is_inside_tree():
 			if mouse_pos.distance_to(inimigo.global_position) < DISTANCIA_CLIQUE_ALVO:
 				enfileirar_acao(ACAO_ATACAR, inimigo)
 				return
@@ -1314,7 +1610,7 @@ func _processar_clique_esquerdo(posicao_mundo: Vector2) -> void:
 	# 2. Prioridade: cadáver / loot
 	var corpos: Array[Node] = get_tree().get_nodes_in_group("lootavel")
 	for corpo: Node in corpos:
-		if corpo is Node2D and is_instance_valid(corpo):
+		if is_instance_valid(corpo) and corpo is Node2D and not corpo.is_queued_for_deletion() and corpo.is_inside_tree():
 			if mouse_pos.distance_to(corpo.global_position) < DISTANCIA_CLIQUE_ALVO:
 				enfileirar_acao(ACAO_LOOTEAR, corpo)
 				return
@@ -1328,7 +1624,6 @@ func _processar_clique_esquerdo(posicao_mundo: Vector2) -> void:
 		img.fill(Color(1.0, 1.0, 0.2, 0.6))
 		marcador.texture = ImageTexture.create_from_image(img)
 		marcador.global_position = caminho_suave.back()
-		get_parent().call_deferred("add_child", marcador)
 
 		_fila_acoes.append({
 			"tipo": ACAO_MOVER,
@@ -1336,6 +1631,7 @@ func _processar_clique_esquerdo(posicao_mundo: Vector2) -> void:
 			"caminho": caminho_suave,
 			"marcador": marcador
 		})
+		call_deferred("_anexar_marcador_se_ativo", get_parent(), marcador)
 		get_tree().call_group("interface", "atualizar_fila", _fila_acoes)
 
 		if _estado == ESTADO_IDLE and _fila_acoes.size() == 1:
@@ -1406,7 +1702,7 @@ func _criar_interface_vida() -> void:
 	_label_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if fonte_pixel:
 		_label_nome.add_theme_font_override("font", fonte_pixel)
-	_label_nome.add_theme_font_size_override("font_size", 10)
+	_label_nome.add_theme_font_size_override("font_size", 8)
 	_label_nome.add_theme_color_override("font_color", Color.WHITE)
 	_label_nome.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label_nome.add_theme_constant_override("outline_size", 3)
@@ -1436,7 +1732,7 @@ func _criar_texto_flutuante(texto: String, cor: Color) -> void:
 	label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if fonte_pixel:
 		label.add_theme_font_override("font", fonte_pixel)
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", cor)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 4)
@@ -1503,24 +1799,85 @@ func _morrer() -> void:
 # 14. MARCADORES E PATHFINDING (A* + STRING PULLING + CACHE)
 # ============================================================
 
-func _criar_marcador_alvo(acao: Dictionary, cor: Color) -> void:
+func _atualizar_marcadores_fila() -> void:
+	var numero_alvo: int = 0
+	for acao: Dictionary in _fila_acoes:
+		match str(acao.get("tipo", "")):
+			ACAO_ATACAR:
+				numero_alvo += 1
+				_criar_marcador_alvo(acao, Color(1.0, 0.15, 0.15, 0.85), numero_alvo)
+			ACAO_LOOTEAR:
+				_criar_marcador_alvo(acao, Color(1.0, 0.85, 0.1, 0.7))
+
+
+func _criar_marcador_alvo(acao: Dictionary, cor: Color, numero: int = 0) -> void:
 	_remover_marcador(acao)
-	var alvo: Node2D = acao.get("alvo", null)
-	if not is_instance_valid(alvo):
+	var alvo_ref: Variant = acao.get("alvo", null)
+	if not is_instance_valid(alvo_ref) or not (alvo_ref is Node2D) or alvo_ref.is_queued_for_deletion() or not alvo_ref.is_inside_tree():
 		return
-	var marcador: Sprite2D = Sprite2D.new()
+	var alvo: Node2D = alvo_ref as Node2D
+	var pai_marcador: Node2D = alvo
+	var posicao_marcador: Vector2 = Vector2.ZERO
+	var sprite_alvo: Sprite2D = _obter_sprite_marcador(alvo)
+	if is_instance_valid(sprite_alvo):
+		pai_marcador = sprite_alvo
+		posicao_marcador = sprite_alvo.get_rect().get_center()
+	var marcador: Node2D = Node2D.new()
+	marcador.position = posicao_marcador
+	marcador.z_index = 10
+	var fundo: Sprite2D = Sprite2D.new()
 	var img: Image = Image.create(14, 14, false, Image.FORMAT_RGBA8)
 	img.fill(cor)
-	marcador.texture = ImageTexture.create_from_image(img)
-	marcador.z_index = 10
+	fundo.texture = ImageTexture.create_from_image(img)
+	fundo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	marcador.add_child(fundo)
+	if numero > 0:
+		var rotulo: Label = Label.new()
+		rotulo.text = str(numero)
+		rotulo.position = Vector2(-7.0, -7.0)
+		rotulo.size = Vector2(14.0, 14.0)
+		rotulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rotulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rotulo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		rotulo.add_theme_font_override("font", FONTE_PIXEL_NOKIA)
+		rotulo.add_theme_font_size_override("font_size", 8)
+		rotulo.add_theme_color_override("font_color", Color.WHITE)
+		rotulo.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.1, 1.0))
+		rotulo.add_theme_constant_override("outline_size", 2)
+		marcador.add_child(rotulo)
 	acao["marcador"] = marcador
-	alvo.call_deferred("add_child", marcador)
+	call_deferred("_anexar_marcador_se_ativo", pai_marcador, marcador)
+
+
+func _obter_sprite_marcador(alvo: Node) -> Sprite2D:
+	var sprite_direto: Sprite2D = alvo.get_node_or_null("Sprite2D") as Sprite2D
+	if is_instance_valid(sprite_direto) and sprite_direto.visible and sprite_direto.texture != null:
+		return sprite_direto
+	for filho: Node in alvo.get_children():
+		if filho is Sprite2D:
+			var sprite: Sprite2D = filho as Sprite2D
+			if sprite.visible and sprite.texture != null:
+				return sprite
+		var sprite_descendente: Sprite2D = _obter_sprite_marcador(filho)
+		if is_instance_valid(sprite_descendente):
+			return sprite_descendente
+	return null
+
+
+func _anexar_marcador_se_ativo(pai: Node, marcador: Node2D) -> void:
+	if not is_instance_valid(marcador) or marcador.is_queued_for_deletion():
+		return
+	if not is_inside_tree() or is_queued_for_deletion() or not is_instance_valid(pai) or pai.is_queued_for_deletion() or not pai.is_inside_tree():
+		marcador.queue_free()
+		return
+	pai.add_child(marcador)
 
 
 func _remover_marcador(acao: Dictionary) -> void:
 	if acao.has("marcador"):
 		var marcador: Variant = acao["marcador"]
-		if is_instance_valid(marcador):
+		if is_instance_valid(marcador) and not marcador.is_queued_for_deletion():
 			marcador.queue_free()
 		acao.erase("marcador")
 
@@ -1571,6 +1928,31 @@ func _calcular_caminho_astar(origem: Vector2, destino: Vector2) -> Array[Vector2
 		pixel_path.append(tilemap_ref.to_global(tilemap_ref.map_to_local(tile)))
 
 	return _suavizar_caminho(pixel_path)
+
+
+func resolver_posicao_soltura(destino: Vector2) -> Dictionary:
+	if not is_inside_tree():
+		return {"ok": false, "position": global_position}
+	var destino_seguro: Vector2 = destino
+	var nav_region: Node = _resolver_nav_region()
+	if is_instance_valid(nav_region):
+		var mapa_nav: RID = get_world_2d().navigation_map
+		destino_seguro = NavigationServer2D.map_get_closest_point(mapa_nav, destino)
+
+	if _tem_linha_de_visao(global_position, destino_seguro):
+		var caminho: Array[Vector2] = _calcular_caminho_astar(global_position, destino_seguro)
+		if not caminho.is_empty():
+			return {"ok": true, "position": destino_seguro}
+
+	for passo: int in range(40, 0, -1):
+		var fator: float = float(passo) / 40.0
+		var candidato: Vector2 = global_position.lerp(destino_seguro, fator)
+		if not _tem_linha_de_visao(global_position, candidato):
+			continue
+		var caminho_candidato: Array[Vector2] = _calcular_caminho_astar(global_position, candidato)
+		if not caminho_candidato.is_empty():
+			return {"ok": true, "position": candidato}
+	return {"ok": false, "position": global_position}
 
 
 func _suavizar_caminho(caminho_original: Array[Vector2]) -> Array[Vector2]:
@@ -1756,14 +2138,32 @@ func _tratar_animacao_movimento(movendo: bool, ignorar_velocidade: bool = false)
 			_animador.play(proxima_anim)
 
 
-func _buscar_inimigo_mais_proximo() -> Node2D:
+func _alvo_ataque_ja_enfileirado(alvo: Node2D) -> bool:
+	if is_instance_valid(_alvo_atual) and _alvo_atual == alvo:
+		return true
+	for acao: Dictionary in _fila_acoes:
+		if acao.get("tipo", "") == ACAO_ATACAR and acao.get("alvo", null) == alvo:
+			return true
+	return false
+
+
+func _buscar_inimigo_mais_proximo(excluir_enfileirados: bool = false) -> Node2D:
 	var inimigos: Array[Node] = get_tree().get_nodes_in_group("inimigos")
 	var inimigo_mais_proximo: Node2D = null
 	var menor_distancia: float = INF
+	var menor_prioridade: int = 2147483647
 	for inimigo: Node in inimigos:
-		if inimigo is Node2D and is_instance_valid(inimigo):
+		if (
+			inimigo is Node2D
+			and is_instance_valid(inimigo)
+			and not inimigo.is_queued_for_deletion()
+			and inimigo.is_inside_tree()
+			and (not excluir_enfileirados or not _alvo_ataque_ja_enfileirado(inimigo as Node2D))
+		):
+			var prioridade: int = int(inimigo.get("prioridade_combate")) if "prioridade_combate" in inimigo else 100
 			var distancia: float = global_position.distance_to(inimigo.global_position)
-			if distancia < menor_distancia:
+			if prioridade < menor_prioridade or (prioridade == menor_prioridade and distancia < menor_distancia):
+				menor_prioridade = prioridade
 				menor_distancia = distancia
 				inimigo_mais_proximo = inimigo
 	return inimigo_mais_proximo

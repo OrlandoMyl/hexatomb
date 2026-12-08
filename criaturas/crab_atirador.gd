@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const FONTE_PIXEL_NOKIA: Font = preload("res://Fonts/nokiafc22.ttf")
+
 signal loot_item_coletado(item_nome: String, cadaver: Node2D)
 signal loot_tudo_coletado(itens_coletados: Array[String], cadaver: Node2D)
 signal loot_esgotado(cadaver: Node2D)
@@ -10,6 +12,7 @@ signal loot_esgotado(cadaver: Node2D)
 
 @export_category("Identidade e Aparência")
 @export var nome_criatura: String = "Azure Crab"
+@export_range(0, 100, 1) var prioridade_combate: int = 0
 @export var vida_maxima: int = 450
 @export var xp_recompensa: int = 35
 @export var fonte_pixel: Font
@@ -120,15 +123,18 @@ func _ready() -> void:
 		_sprite.scale = escala_visual
 		_posicao_sprite_base = _sprite.position
 		_flip_h_sprite_base = _sprite.flip_h
-	if fonte_pixel == null and ResourceLoader.exists("res://Fonts/born2bsporty-fs.otf"):
-		fonte_pixel = load("res://Fonts/born2bsporty-fs.otf") as Font
+	if fonte_pixel == null:
+		fonte_pixel = FONTE_PIXEL_NOKIA
 
 	_criar_interface_vida()
 	_iniciar_ciclo_idle()
 
 func _exit_tree() -> void:
 	_desconectar_timers_ciclo()
-	_destruir_icone_lootbag()
+	if is_instance_valid(_tween_lootbag) and _tween_lootbag.is_valid():
+		_tween_lootbag.kill()
+	_tween_lootbag = null
+	_icone_lootbag = null
 
 # ============================================================
 # 4. LOOP DE FÍSICA E MÁQUINA DE ESTADOS
@@ -549,7 +555,7 @@ func _criar_dano_flutuante(dano: int) -> void:
 	if fonte_pixel:
 		label.add_theme_font_override("font", fonte_pixel)
 
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.25))
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 4)
@@ -642,7 +648,7 @@ func _criar_interface_vida() -> void:
 	_label_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if fonte_pixel:
 		_label_nome.add_theme_font_override("font", fonte_pixel)
-	_label_nome.add_theme_font_size_override("font_size", 10)
+	_label_nome.add_theme_font_size_override("font_size", 8)
 	_label_nome.add_theme_color_override("font_color", Color(0.65, 0.9, 1.0))
 	_label_nome.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label_nome.add_theme_constant_override("outline_size", 3)
@@ -729,7 +735,15 @@ func _desconectar_timers_ciclo() -> void:
 
 func _sortear_loot() -> Array[String]:
 	var resultado: Array[String] = []
-	var copia: Array[String] = tabela_loot_possivel.duplicate()
+	var copia: Array[String] = []
+	for item: String in tabela_loot_possivel:
+		var item_validado: String = item.strip_edges()
+		if item_validado.is_empty():
+			push_warning("Loot ignorado em " + nome_criatura + ": tabela_loot_possivel contém um item vazio.")
+			continue
+		copia.append(item_validado)
+	if copia.is_empty():
+		return resultado
 	copia.shuffle()
 	var qtd: int = mini(copia.size(), randi_range(1, 3))
 	for i: int in range(qtd):
@@ -738,19 +752,23 @@ func _sortear_loot() -> Array[String]:
 
 func _criar_icone_lootbag() -> void:
 	_destruir_icone_lootbag()
-	if _itens_loot_disponiveis.is_empty() or not is_inside_tree():
+	if _itens_loot_disponiveis.is_empty() or not is_inside_tree() or is_queued_for_deletion():
 		return
 
-	var img: Image = Image.create(12, 10, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.55, 0.32, 0.12))
-	for x: int in range(12):
-		img.set_pixel(x, 0, Color(0.2, 0.1, 0.04))
-		img.set_pixel(x, 9, Color(0.2, 0.1, 0.04))
-	for y: int in range(10):
-		img.set_pixel(0, y, Color(0.2, 0.1, 0.04))
-		img.set_pixel(11, y, Color(0.2, 0.1, 0.04))
-	for x: int in range(4, 8):
-		img.set_pixel(x, 2, Color(1.0, 0.82, 0.15))
+	var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color.TRANSPARENT)
+	for y: int in range(2, 11):
+		for x: int in range(5, 11):
+			img.set_pixel(x, y, Color(0.9, 0.12, 0.12))
+	for y: int in range(11, 15):
+		for x: int in range(5, 11):
+			img.set_pixel(x, y, Color(0.9, 0.12, 0.12))
+	for y: int in range(3, 9):
+		for x: int in range(7, 9):
+			img.set_pixel(x, y, Color.WHITE)
+	for y: int in range(12, 14):
+		for x: int in range(7, 9):
+			img.set_pixel(x, y, Color.WHITE)
 
 	_icone_lootbag = Sprite2D.new()
 	_icone_lootbag.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -764,12 +782,16 @@ func _criar_icone_lootbag() -> void:
 	_tween_lootbag.tween_property(_icone_lootbag, "position:y", -28.0, 0.55).set_trans(Tween.TRANS_SINE)
 
 func _destruir_icone_lootbag() -> void:
-	if is_instance_valid(_tween_lootbag):
+	if is_instance_valid(_tween_lootbag) and _tween_lootbag.is_valid():
 		_tween_lootbag.kill()
-		_tween_lootbag = null
-	if is_instance_valid(_icone_lootbag):
-		_icone_lootbag.queue_free()
-		_icone_lootbag = null
+	_tween_lootbag = null
+
+	var icone: Sprite2D = _icone_lootbag
+	_icone_lootbag = null
+	if not is_instance_valid(icone) or icone.is_queued_for_deletion():
+		return
+	icone.visible = false
+	icone.queue_free()
 
 func obter_itens_loot() -> Array[String]:
 	if _estado_atual != Estado.CADAVER:
@@ -783,41 +805,43 @@ func eh_cadaver_ativo() -> bool:
 	return _estado_atual == Estado.CADAVER
 
 func lootear_item(indice: int, jogador: Node2D = null) -> String:
-	if _estado_atual != Estado.CADAVER:
+	if _estado_atual != Estado.CADAVER or not is_inside_tree() or is_queued_for_deletion():
 		return ""
 	if indice < 0 or indice >= _itens_loot_disponiveis.size():
 		return ""
 
 	var item_coletado: String = _itens_loot_disponiveis[indice]
 	_itens_loot_disponiveis.remove_at(indice)
-
-	var quem: String = jogador.name if is_instance_valid(jogador) else "Player"
-	print("🎒 [LOOTEAR] ", quem, " coletou o loot: ", item_coletado, " (de ", nome_criatura, ")")
-	loot_item_coletado.emit(item_coletado, self)
-
-	if _itens_loot_disponiveis.is_empty():
+	var loot_esgotado_agora: bool = _itens_loot_disponiveis.is_empty()
+	if loot_esgotado_agora:
 		_destruir_icone_lootbag()
 		if is_inside_tree() and is_in_group("lootavel"):
 			remove_from_group("lootavel")
+
+	var quem: String = str(jogador.name) if is_instance_valid(jogador) else "Player"
+	print("🎒 [LOOTEAR] ", quem, " coletou o loot: ", item_coletado, " (de ", nome_criatura, ")")
+	loot_item_coletado.emit(item_coletado, self)
+
+	if loot_esgotado_agora:
 		loot_esgotado.emit(self)
 
 	return item_coletado
 
 func lootear_tudo(jogador: Node2D = null) -> Array[String]:
 	var coletados: Array[String] = []
-	if _estado_atual != Estado.CADAVER or _itens_loot_disponiveis.is_empty():
+	if _estado_atual != Estado.CADAVER or _itens_loot_disponiveis.is_empty() or not is_inside_tree() or is_queued_for_deletion():
 		return coletados
 
-	var quem: String = jogador.name if is_instance_valid(jogador) else "Player"
-	for item: String in _itens_loot_disponiveis:
-		coletados.append(item)
-		print("🎒 [LOOTEAR] ", quem, " coletou o loot: ", item, " (de ", nome_criatura, ")")
-		loot_item_coletado.emit(item, self)
-
+	coletados = _itens_loot_disponiveis.duplicate()
 	_itens_loot_disponiveis.clear()
 	_destruir_icone_lootbag()
 	if is_inside_tree() and is_in_group("lootavel"):
 		remove_from_group("lootavel")
+
+	var quem: String = str(jogador.name) if is_instance_valid(jogador) else "Player"
+	for item: String in coletados:
+		print("🎒 [LOOTEAR] ", quem, " coletou o loot: ", item, " (de ", nome_criatura, ")")
+		loot_item_coletado.emit(item, self)
 
 	loot_tudo_coletado.emit(coletados, self)
 	loot_esgotado.emit(self)

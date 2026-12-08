@@ -1,0 +1,393 @@
+[gd_scene format=3 uid="uid://cpp022r82nrjk"]
+
+[ext_resource type="Script" uid="uid://k3qu306eju84" path="res://interface/combat_cluster_view.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://c174jjlchoapx" path="res://interface/assets/combat_cluster/btn_primario_normal.png" id="2_primary_normal"]
+[ext_resource type="Texture2D" uid="uid://cqboi478wsg3g" path="res://interface/assets/combat_cluster/btn_primario_pressed.png" id="3_primary_pressed"]
+[ext_resource type="Texture2D" uid="uid://b15xveeebrryr" path="res://interface/assets/combat_cluster/btn_primario_disabled.png" id="4_primary_disabled"]
+[ext_resource type="Texture2D" uid="uid://d4bnvm8wpsnex" path="res://interface/assets/combat_cluster/btn_secundario_normal.png" id="5_secondary_normal"]
+[ext_resource type="Texture2D" uid="uid://8l2cjprrwtr4" path="res://interface/assets/combat_cluster/btn_secundario_pressed.png" id="6_secondary_pressed"]
+[ext_resource type="Texture2D" uid="uid://b1mb3b67i5hel" path="res://interface/assets/combat_cluster/btn_secundario_disabled.png" id="7_secondary_disabled"]
+[ext_resource type="Texture2D" uid="uid://ckl07dg3upkrx" path="res://interface/assets/combat_cluster/cooldown_mask_primario.png" id="8_primary_cooldown"]
+[ext_resource type="Texture2D" uid="uid://dagxcrsbjk4oh" path="res://interface/assets/combat_cluster/cooldown_mask_secundario.png" id="9_secondary_cooldown"]
+[ext_resource type="Texture2D" uid="uid://brd63cbuwv1cl" path="res://interface/assets/combat_cluster/ready_flash_primario.png" id="10_primary_flash"]
+[ext_resource type="Texture2D" uid="uid://b7c6grsp0gc7s" path="res://interface/assets/combat_cluster/ready_flash_secundario.png" id="11_secondary_flash"]
+[ext_resource type="Texture2D" uid="uid://di0ev71e1a1j4" path="res://interface/assets/combat_cluster/icon_ataque_basico.png" id="12_basic_icon"]
+[ext_resource type="Texture2D" uid="uid://8vxr03b3csdy" path="res://interface/assets/combat_cluster/icon_skill_1.png" id="13_skill_icon"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_queue"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.2, 0.82, 1, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[node name="CombatCluster" type="Control" unique_id=2092920280]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -116.0
+offset_top = -94.0
+offset_right = -10.0
+offset_bottom = -10.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("1_script")
+
+[node name="ActionMenu" type="Control" parent="." unique_id=1297266613]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ComboRewardPlaceholder" type="Control" parent="ActionMenu" unique_id=1006815610]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 0
+offset_left = 8.0
+offset_top = 3.0
+offset_right = 54.0
+offset_bottom = 15.0
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="ActionMenu/ComboRewardPlaceholder" unique_id=1324266779]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "COMBO"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SecondQueuePreview" type="Control" parent="ActionMenu" unique_id=615689119]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 0
+offset_left = 8.0
+offset_top = 19.0
+offset_right = 28.0
+offset_bottom = 29.0
+mouse_filter = 2
+
+[node name="SecondQueueSlot1" type="ColorRect" parent="ActionMenu/SecondQueuePreview" unique_id=1159112713]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 8.0
+offset_bottom = 8.0
+mouse_filter = 2
+color = Color(0.2, 0.82, 1, 0.75)
+
+[node name="SecondQueueSlot2" type="ColorRect" parent="ActionMenu/SecondQueuePreview" unique_id=666422751]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 11.0
+offset_right = 19.0
+offset_bottom = 8.0
+mouse_filter = 2
+color = Color(0.2, 0.82, 1, 0.25)
+
+[node name="BtnAtaqueBasico" type="TextureButton" parent="ActionMenu" unique_id=750793774]
+unique_name_in_owner = true
+texture_filter = 1
+layout_mode = 0
+offset_left = 62.0
+offset_top = 43.0
+offset_right = 98.0
+offset_bottom = 79.0
+pivot_offset = Vector2(18, 18)
+texture_normal = ExtResource("2_primary_normal")
+texture_pressed = ExtResource("3_primary_pressed")
+texture_disabled = ExtResource("4_primary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Icon" type="TextureRect" parent="ActionMenu/BtnAtaqueBasico" unique_id=1410343076]
+texture_filter = 1
+layout_mode = 0
+offset_left = 5.0
+offset_top = 5.0
+offset_right = 31.0
+offset_bottom = 31.0
+mouse_filter = 2
+texture = ExtResource("12_basic_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CooldownBar" type="TextureProgressBar" parent="ActionMenu/BtnAtaqueBasico" unique_id=1599577947]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_left = 5.0
+offset_top = 5.0
+offset_right = 31.0
+offset_bottom = 31.0
+mouse_filter = 2
+fill_mode = 4
+texture_progress = ExtResource("8_primary_cooldown")
+
+[node name="FlashOverlay" type="TextureRect" parent="ActionMenu/BtnAtaqueBasico" unique_id=2055414062]
+visible = false
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("10_primary_flash")
+expand_mode = 1
+
+[node name="QueueBorder" type="Panel" parent="ActionMenu/BtnAtaqueBasico" unique_id=396338532]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_queue")
+
+[node name="BtnSlot1" type="TextureButton" parent="ActionMenu" unique_id=2074506383]
+unique_name_in_owner = true
+texture_filter = 1
+layout_mode = 0
+offset_left = 13.0
+offset_top = 48.0
+offset_right = 39.0
+offset_bottom = 74.0
+pivot_offset = Vector2(13, 13)
+texture_normal = ExtResource("5_secondary_normal")
+texture_pressed = ExtResource("6_secondary_pressed")
+texture_disabled = ExtResource("7_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Icon" type="TextureRect" parent="ActionMenu/BtnSlot1" unique_id=1204528375]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_left = 5.0
+offset_top = 5.0
+offset_right = 21.0
+offset_bottom = 21.0
+mouse_filter = 2
+texture = ExtResource("13_skill_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SlotHint" type="Label" parent="ActionMenu/BtnSlot1" unique_id=1198799074]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CooldownBar" type="TextureProgressBar" parent="ActionMenu/BtnSlot1" unique_id=1830919110]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_right = 26.0
+offset_bottom = 26.0
+mouse_filter = 2
+fill_mode = 4
+texture_progress = ExtResource("9_secondary_cooldown")
+
+[node name="FlashOverlay" type="TextureRect" parent="ActionMenu/BtnSlot1" unique_id=2128083511]
+visible = false
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("11_secondary_flash")
+expand_mode = 1
+
+[node name="QueueBorder" type="Panel" parent="ActionMenu/BtnSlot1" unique_id=127176892]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_queue")
+
+[node name="BtnSlot2" type="TextureButton" parent="ActionMenu" unique_id=1153110094]
+unique_name_in_owner = true
+texture_filter = 1
+layout_mode = 0
+offset_left = 29.0
+offset_top = 17.0
+offset_right = 55.0
+offset_bottom = 43.0
+pivot_offset = Vector2(13, 13)
+texture_normal = ExtResource("5_secondary_normal")
+texture_pressed = ExtResource("6_secondary_pressed")
+texture_disabled = ExtResource("7_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Icon" type="TextureRect" parent="ActionMenu/BtnSlot2" unique_id=1113610607]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_left = 5.0
+offset_top = 5.0
+offset_right = 21.0
+offset_bottom = 21.0
+mouse_filter = 2
+texture = ExtResource("13_skill_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SlotHint" type="Label" parent="ActionMenu/BtnSlot2" unique_id=644391401]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "2"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CooldownBar" type="TextureProgressBar" parent="ActionMenu/BtnSlot2" unique_id=1135346029]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_right = 26.0
+offset_bottom = 26.0
+mouse_filter = 2
+fill_mode = 4
+texture_progress = ExtResource("9_secondary_cooldown")
+
+[node name="FlashOverlay" type="TextureRect" parent="ActionMenu/BtnSlot2" unique_id=697915883]
+visible = false
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("11_secondary_flash")
+expand_mode = 1
+
+[node name="QueueBorder" type="Panel" parent="ActionMenu/BtnSlot2" unique_id=1145983538]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_queue")
+
+[node name="BtnSlot3" type="TextureButton" parent="ActionMenu" unique_id=1598394848]
+unique_name_in_owner = true
+texture_filter = 1
+layout_mode = 0
+offset_left = 59.0
+offset_top = 6.0
+offset_right = 85.0
+offset_bottom = 32.0
+pivot_offset = Vector2(13, 13)
+texture_normal = ExtResource("5_secondary_normal")
+texture_pressed = ExtResource("6_secondary_pressed")
+texture_disabled = ExtResource("7_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Icon" type="TextureRect" parent="ActionMenu/BtnSlot3" unique_id=581039993]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_left = 5.0
+offset_top = 5.0
+offset_right = 21.0
+offset_bottom = 21.0
+mouse_filter = 2
+texture = ExtResource("13_skill_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SlotHint" type="Label" parent="ActionMenu/BtnSlot3" unique_id=15415813]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "3"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CooldownBar" type="TextureProgressBar" parent="ActionMenu/BtnSlot3" unique_id=867060254]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_right = 26.0
+offset_bottom = 26.0
+mouse_filter = 2
+fill_mode = 4
+texture_progress = ExtResource("9_secondary_cooldown")
+
+[node name="FlashOverlay" type="TextureRect" parent="ActionMenu/BtnSlot3" unique_id=254516481]
+visible = false
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("11_secondary_flash")
+expand_mode = 1
+
+[node name="QueueBorder" type="Panel" parent="ActionMenu/BtnSlot3" unique_id=1393156265]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_queue")
+
+[node name="SfxRecusa" type="AudioStreamPlayer" parent="." unique_id=4379746]
+unique_name_in_owner = true
+
+[node name="SfxPronto" type="AudioStreamPlayer" parent="." unique_id=1221501042]
+unique_name_in_owner = true
